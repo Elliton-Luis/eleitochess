@@ -1,4 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { isValidRoomCode, normalizeRoomCode } from '@eleitochess/shared';
+import { EleitoLogo } from './components/Logo.tsx';
+import { HistoryModal } from './features/HistoryModal.tsx';
 import { HomeView } from './features/HomeView.tsx';
 import { StatsModal } from './features/StatsModal.tsx';
 import { TableView } from './features/TableView.tsx';
@@ -8,7 +11,9 @@ import { applyThemeToDom, loadSavedTheme, saveTheme, type EleitoTheme } from './
 
 function parseRoomIdFromLocation(): string | null {
   const match = window.location.pathname.match(/^\/m\/([a-zA-Z0-9_-]+)/);
-  return match ? match[1].toLowerCase() : null;
+  if (!match) return null;
+  const normalized = normalizeRoomCode(match[1]);
+  return isValidRoomCode(normalized) ? normalized : null;
 }
 
 export const App: React.FC = () => {
@@ -17,6 +22,9 @@ export const App: React.FC = () => {
   const [theme, setTheme] = useState<EleitoTheme>(() => loadSavedTheme());
   const [showThemeModal, setShowThemeModal] = useState(false);
   const [showStatsModal, setShowStatsModal] = useState(false);
+  const [historyModalMatchId, setHistoryModalMatchId] = useState<string | null | undefined>(
+    undefined
+  );
   const [needsNamePrompt, setNeedsNamePrompt] = useState<boolean>(
     () => Boolean(parseRoomIdFromLocation()) && !getSavedPlayerName()
   );
@@ -42,8 +50,16 @@ export const App: React.FC = () => {
     setPlayerName(clean);
   };
 
-  const navigateToRoom = (id: string) => {
-    const clean = id.toLowerCase();
+  const navigateToRoom = (id: string, initialPassword?: string) => {
+    const clean = normalizeRoomCode(id);
+    if (!isValidRoomCode(clean)) return;
+    if (initialPassword) {
+      try {
+        sessionStorage.setItem(`eleitochess_pass_${clean}`, initialPassword);
+      } catch {
+        // Ignore sessionStorage error
+      }
+    }
     window.history.pushState({}, '', `/m/${clean}`);
     setRoomId(clean);
   };
@@ -66,13 +82,7 @@ export const App: React.FC = () => {
               setNeedsNamePrompt(false);
             }}
           >
-            <div className="brand-mark">
-              <span className="brand-icon">♞</span>
-              <div>
-                <strong>Entrar na mesa #{roomId}</strong>
-                <small>Você entrará na arquibancada primeiro</small>
-              </div>
-            </div>
+            <EleitoLogo size={42} subtitle={`Entrando na mesa #${roomId.toUpperCase()}`} />
             <label className="field">
               <span>Como seus amigos te chamam?</span>
               <input
@@ -99,6 +109,7 @@ export const App: React.FC = () => {
           onGoHome={navigateHome}
           onOpenThemes={() => setShowThemeModal(true)}
           onOpenStats={() => setShowStatsModal(true)}
+          onOpenHistory={(matchId) => setHistoryModalMatchId(matchId ?? null)}
         />
       ) : (
         <HomeView
@@ -107,6 +118,7 @@ export const App: React.FC = () => {
           onEnterRoom={navigateToRoom}
           onOpenThemes={() => setShowThemeModal(true)}
           onOpenStats={() => setShowStatsModal(true)}
+          onOpenHistory={(matchId) => setHistoryModalMatchId(matchId ?? null)}
         />
       )}
 
@@ -123,6 +135,14 @@ export const App: React.FC = () => {
           playerName={playerName}
           onUpdatePlayerName={handleSaveName}
           onClose={() => setShowStatsModal(false)}
+        />
+      )}
+
+      {historyModalMatchId !== undefined && (
+        <HistoryModal
+          theme={theme}
+          initialMatchId={historyModalMatchId}
+          onClose={() => setHistoryModalMatchId(undefined)}
         />
       )}
     </div>

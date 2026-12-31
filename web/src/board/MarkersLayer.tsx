@@ -7,15 +7,15 @@ import {
 } from '@eleitochess/shared';
 
 const MARKER_BG: Record<AnnotationColor, string> = {
-  red: 'rgba(239, 68, 68, 0.56)',
-  blue: 'rgba(59, 130, 246, 0.56)',
-  green: 'rgba(34, 197, 94, 0.56)',
+  red: 'color-mix(in srgb, var(--arrow-red, #ef4444) 55%, transparent)',
+  blue: 'color-mix(in srgb, var(--arrow-blue, #3b82f6) 55%, transparent)',
+  green: 'color-mix(in srgb, var(--arrow-green, #22c55e) 55%, transparent)',
 };
 
 const MARKER_BORDER: Record<AnnotationColor, string> = {
-  red: '#fca5a5',
-  blue: '#93c5fd',
-  green: '#86efac',
+  red: 'var(--arrow-red, #ef4444)',
+  blue: 'var(--arrow-blue, #3b82f6)',
+  green: 'var(--arrow-green, #22c55e)',
 };
 
 interface MarkersLayerProps {
@@ -23,7 +23,7 @@ interface MarkersLayerProps {
   markers: SquareMarker[];
 }
 
-export const MarkersLayer: React.FC<MarkersLayerProps> = ({ orientation, markers }) => {
+export const MarkersLayer: React.FC<MarkersLayerProps> = React.memo(({ orientation, markers }) => {
   if (markers.length === 0) return null;
 
   return (
@@ -35,8 +35,7 @@ export const MarkersLayer: React.FC<MarkersLayerProps> = ({ orientation, markers
             key={m.square}
             className="board-cell-overlay"
             style={{
-              left: `${pos.col * 12.5}%`,
-              top: `${pos.row * 12.5}%`,
+              transform: `translate3d(${pos.col * 100}%, ${pos.row * 100}%, 0)`,
               backgroundColor: MARKER_BG[m.color],
               boxShadow: m.locked ? `inset 0 0 0 3px ${MARKER_BORDER[m.color]}` : undefined,
             }}
@@ -51,4 +50,6 @@ export const MarkersLayer: React.FC<MarkersLayerProps> = ({ orientation, markers
       })}
     </div>
   );
-};
+});
+
+MarkersLayer.displayName = 'MarkersLayer';

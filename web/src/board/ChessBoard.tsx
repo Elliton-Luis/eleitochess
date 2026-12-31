@@ -34,8 +34,11 @@ interface ChessBoardProps {
   orientation: BoardOrientation;
   mySeat: Color | null;
   isPlaying: boolean;
+  viewOnly?: boolean;
   lastMove?: { from: string; to: string } | null;
   pieceStyle: PieceStyle;
+  showCoords?: boolean;
+  showLegalGuides?: boolean;
   annotations: AnnotationsState;
   selectedAnnotationColor: AnnotationColor;
   premoveQueue: PremoveItem[];
@@ -49,7 +52,7 @@ interface ChessBoardProps {
     color: AnnotationColor,
     lockImmediately: boolean
   ) => void;
-  onLeftBoardClick: () => boolean; // returns true if a pending arrow was locked
+  onLeftBoardClick: () => boolean;
   onToggleArrowLock: (arrowId: string) => void;
 }
 
@@ -61,8 +64,11 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   orientation,
   mySeat,
   isPlaying,
+  viewOnly = false,
   lastMove,
   pieceStyle,
+  showCoords = true,
+  showLegalGuides = true,
   annotations,
   selectedAnnotationColor,
   premoveQueue,
@@ -102,8 +108,8 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
     lockImmediately: boolean;
   } | null>(null);
 
-  const isMyTurn = Boolean(isPlaying && mySeat && turn === mySeat);
-  const canPremove = Boolean(isPlaying && mySeat && turn !== mySeat);
+  const isMyTurn = Boolean(!viewOnly && isPlaying && mySeat && turn === mySeat);
+  const canPremove = Boolean(!viewOnly && isPlaying && mySeat && turn !== mySeat);
 
   const orderedSquares = useMemo(() => getOrderedSquares(orientation), [orientation]);
 
@@ -123,18 +129,18 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   const kingInCheckSq = useMemo(() => getKingSquareInCheck(fen), [fen]);
 
   const legalTargets = useMemo(() => {
-    if (!selectedSquare || !isMyTurn) return [];
+    if (!showLegalGuides || !selectedSquare || !isMyTurn) return [];
     const p = pieceMap.get(selectedSquare);
     if (!p || p.color !== mySeat) return [];
     return getLegalTargetsFromSquare(fen, selectedSquare);
-  }, [selectedSquare, isMyTurn, pieceMap, mySeat, fen]);
+  }, [showLegalGuides, selectedSquare, isMyTurn, pieceMap, mySeat, fen]);
 
   const premoveTargets = useMemo(() => {
-    if (!selectedSquare || !canPremove || !mySeat) return [];
+    if (!showLegalGuides || !selectedSquare || !canPremove || !mySeat) return [];
     const p = pieceMap.get(selectedSquare);
     if (!p || p.color !== mySeat) return [];
     return getPremoveTargetsFromSquare(fen, mySeat, premoveQueue, selectedSquare);
-  }, [selectedSquare, canPremove, mySeat, pieceMap, fen, premoveQueue]);
+  }, [showLegalGuides, selectedSquare, canPremove, mySeat, pieceMap, fen, premoveQueue]);
 
   const pointToSquare = useCallback(
     (clientX: number, clientY: number): string | null => {
@@ -196,7 +202,6 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
     const sq = pointToSquare(e.clientX, e.clientY);
     if (!sq) return;
 
-    // Right mouse button -> start arrow / marker gesture
     if (e.button === 2) {
       e.preventDefault();
       const color = resolveRightColor(e);
@@ -206,7 +211,6 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
       return;
     }
 
-    // Left click while right-dragging an arrow -> lock that arrow immediately!
     if (e.button === 0 && rightDragRef.current) {
       rightDragRef.current.lockImmediately = true;
       return;
@@ -214,14 +218,14 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
 
     if (e.button !== 0) return;
 
-    // Check if left-click locks a pending arrow (or clears temporary annotations)
     const lockedPending = onLeftBoardClick();
     if (lockedPending) {
       setSelectedSquare(null);
       return;
     }
 
-    // If we already selected a piece and clicked a valid destination -> move!
+    if (viewOnly) return;
+
     if (selectedSquare && selectedSquare !== sq) {
       if (attemptMoveOrPremove(selectedSquare, sq)) {
         return;
@@ -283,8 +287,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
       setDraftArrow(null);
 
       if (from === sq) {
-        // Quick right-click cancels premove queue immediately if any are queued
-        if (premoveQueue.length > 0) {
+        if (premoveQueue.length > 0 && !viewOnly) {
           onClearPremoves();
           return;
         }
@@ -308,6 +311,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   };
 
   const renderCoordLabels = (sq: string, row: number, col: number) => {
+    if (!showCoords) return null;
     const fileChar = sq[0];
     const rankChar = sq[1];
     let topLeft: string | null = null;
@@ -340,7 +344,6 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
     >
-      {/* 64 Squares Grid */}
       <div className="chess-grid">
         {orderedSquares.map((sq, idx) => {
           const row = Math.floor(idx / 8);
@@ -364,20 +367,17 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
         })}
       </div>
 
-      {/* Premove Highlights */}
-      <PremoveLayer orientation={orientation} premoveQueue={premoveQueue} />
+      {!viewOnly && <PremoveLayer orientation={orientation} premoveQueue={premoveQueue} />}
 
-      {/* Square Markers (Red/Blue/Green + Locked) */}
       <MarkersLayer orientation={orientation} markers={annotations.markers} />
 
-      {/* Legal Move / Premove Target Guides */}
       <LegalMovesLayer
         orientation={orientation}
         legalTargets={legalTargets}
         premoveTargets={premoveTargets}
       />
 
-      {/* Pieces Layer (always upright 0° in all orientations!) */}
+      {/* GPU-accelerated translate3d Pieces Layer (always upright 0°) */}
       <div className="board-layer pointer-events-none">
         {pieces.map((p) => {
           const pos = squareToGridPos(p.square, orientation);
@@ -387,8 +387,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
               key={`${p.square}-${p.color}-${p.type}`}
               className={`board-piece-wrap ${isBeingDragged ? 'is-dragging-origin' : ''}`}
               style={{
-                left: `${pos.col * 12.5}%`,
-                top: `${pos.row * 12.5}%`,
+                transform: `translate3d(${pos.col * 100}%, ${pos.row * 100}%, 0)`,
               }}
             >
               <ChessPieceSvg
@@ -402,11 +401,10 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
         })}
       </div>
 
-      {/* Dragging Floating Piece */}
       {dragging && dragging.moved && (
         <div
           className="dragging-piece-ghost"
-          style={{ left: dragging.x, top: dragging.y }}
+          style={{ transform: `translate3d(${dragging.x}px, ${dragging.y}px, 0) translate(-50%, -50%)` }}
         >
           <ChessPieceSvg
             type={dragging.piece.type}
@@ -417,7 +415,6 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
         </div>
       )}
 
-      {/* Numbered Chess.com-style Arrows (Straight + 90° Knight L) */}
       <ArrowsLayer
         orientation={orientation}
         arrows={annotations.arrows}
@@ -426,7 +423,6 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
         onToggleArrowLock={onToggleArrowLock}
       />
 
-      {/* Promotion Picker Overlay */}
       {pendingPromo && promoPos && mySeat && (
         <div
           className="promo-backdrop"

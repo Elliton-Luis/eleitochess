@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type {
-  ClientMessage,
-  Color,
-  EmoteEvent,
-  GameModeId,
-  PieceSymbol,
-  PublicRoomState,
-  ServerMessage,
-  TimeControlConfig,
+import {
+  tryApplyMove,
+  type ClientMessage,
+  type Color,
+  type EmoteEvent,
+  type GameModeId,
+  type PieceSymbol,
+  type PublicRoomState,
+  type ServerMessage,
+  type TimeControlConfig,
 } from '@eleitochess/shared';
 import { getWsUrl } from '../lib/config.ts';
 import { getRoomToken, saveRoomToken } from '../lib/localStats.ts';
@@ -22,15 +23,27 @@ export interface PeerH2hInfo {
   draws: number;
 }
 
+export interface AuthPromptState {
+  roomId: string;
+  roomName: string;
+  message: string;
+}
+
 export interface UseChessRoomResult {
   connected: boolean;
   reconnecting: boolean;
+  latencyMs: number | null;
   clientId: string | null;
   mySeat: Color | null;
   roomState: PublicRoomState | null;
+  /** Optimistic FEN preview for 0ms perceived local move latency */
+  displayFen: string | null;
+  displayLastMove: { from: string; to: string } | null;
   clockOffsetMs: number;
   lastError: string | null;
   clearError: () => void;
+  authPrompt: AuthPromptState | null;
+  submitPassword: (password: string) => void;
   floatingEmotes: EmoteEvent[];
   peerH2h: PeerH2hInfo | null;
   sit: (color: Color) => void;
@@ -51,19 +64,46 @@ export interface UseChessRoomResult {
   shareH2h: (rivalName: string, wins: number, losses: number, draws: number) => void;
 }
 
+function getSessionPass(roomId: string): string | undefined {
+  try {
+    return sessionStorage.getItem(`eleitochess_pass_${roomId}`) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function saveSessionPass(roomId: string, pass: string): void {
+  try {
+    sessionStorage.setItem(`eleitochess_pass_${roomId}`, pass);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function useChessRoom(roomId: string, playerName: string): UseChessRoomResult {
   const [connected, setConnected] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
+  const [latencyMs, setLatencyMs] = useState<number | null>(null);
   const [clientId, setClientId] = useState<string | null>(null);
   const [roomState, setRoomState] = useState<PublicRoomState | null>(null);
+  const [optimistic, setOptimistic] = useState<{
+    basePly: number;
+    fen: string;
+    from: string;
+    to: string;
+  } | null>(null);
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
   const [lastError, setLastError] = useState<string | null>(null);
+  const [authPrompt, setAuthPrompt] = useState<AuthPromptState | null>(null);
   const [floatingEmotes, setFloatingEmotes] = useState<EmoteEvent[]>([]);
   const [peerH2h, setPeerH2h] = useState<PeerH2hInfo | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const nameRef = useRef(playerName);
   nameRef.current = playerName;
+  const passwordRef = useRef<string | undefined>(getSessionPass(roomId));
+  const roomStateRef = useRef<PublicRoomState | null>(null);
+  roomStateRef.current = roomState;
 
   const mySeat: Color | null =
     roomState && clientId
@@ -81,12 +121,30 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
     }
   }, []);
 
+  const sendJoin = useCallback(
+    (ws: WebSocket, passwordOverride?: string) => {
+      const joinMsg: ClientMessage = {
+        type: 'join',
+        roomId,
+        name: nameRef.current || 'Jogador',
+        playerToken: getRoomToken(roomId),
+        password: passwordOverride ?? passwordRef.current,
+      };
+      ws.send(JSON.stringify(joinMsg));
+    },
+    [roomId]
+  );
+
   useEffect(() => {
     if (!roomId) return;
+    passwordRef.current = getSessionPass(roomId);
+    setAuthPrompt(null);
+    setOptimistic(null);
 
     let disposed = false;
     let attempt = 0;
     let retryTimer: number | null = null;
+    let pingTimer: number | null = null;
 
     const connect = () => {
       if (disposed) return;
@@ -101,14 +159,13 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
         attempt = 0;
         setConnected(true);
         setReconnecting(false);
-
-        const joinMsg: ClientMessage = {
-          type: 'join',
-          roomId,
-          name: nameRef.current || 'Jogador',
-          playerToken: getRoomToken(roomId),
-        };
-        ws.send(JSON.stringify(joinMsg));
+        sendJoin(ws);
+        ws.send(JSON.stringify({ type: 'ping', ts: Date.now() }));
+        pingTimer = window.setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'ping', ts: Date.now() }));
+          }
+        }, 15_000);
       };
 
       ws.onmessage = (event) => {
@@ -123,15 +180,64 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
         switch (msg.type) {
           case 'welcome':
             saveRoomToken(roomId, msg.playerToken);
+            setAuthPrompt(null);
             setClientId(msg.clientId);
             setRoomState(msg.state);
+            setOptimistic(null);
             setClockOffsetMs(msg.state.serverNow - Date.now());
             break;
 
           case 'state':
             setRoomState(msg.state);
+            setOptimistic(null);
             setClockOffsetMs(msg.state.serverNow - Date.now());
             break;
+
+          case 'move-applied':
+            // Apply tiny incremental delta without re-downloading full move list!
+            setOptimistic(null);
+            setClockOffsetMs(msg.serverNow - Date.now());
+            setRoomState((prev) => {
+              if (!prev) return prev;
+              const alreadyHas = prev.moves.some((m) => m.ply === msg.move.ply);
+              const nextMoves = alreadyHas ? prev.moves : [...prev.moves, msg.move];
+              const finished = msg.status === 'finished';
+              return {
+                ...prev,
+                fen: msg.fen,
+                turn: msg.turn,
+                clock: msg.clock,
+                drawOfferBy: msg.drawOfferBy,
+                status: msg.status,
+                result: msg.result,
+                lastSettlements: msg.lastSettlements,
+                bets: finished ? [] : prev.bets,
+                seats: finished
+                  ? {
+                      w: prev.seats.w ? { ...prev.seats.w, ready: false } : null,
+                      b: prev.seats.b ? { ...prev.seats.b, ready: false } : null,
+                    }
+                  : prev.seats,
+                moves: nextMoves,
+                serverNow: msg.serverNow,
+              };
+            });
+            break;
+
+          case 'auth-required':
+            setAuthPrompt({
+              roomId: msg.roomId,
+              roomName: msg.roomName,
+              message: msg.message,
+            });
+            break;
+
+          case 'pong': {
+            const rtt = Math.max(1, Date.now() - msg.ts);
+            setLatencyMs(Math.round(rtt / 2));
+            setClockOffsetMs(msg.serverNow - Date.now());
+            break;
+          }
 
           case 'emote':
             if (!isEmotesMuted()) {
@@ -155,6 +261,7 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
             break;
 
           case 'error':
+            setOptimistic(null); // Roll back optimistic preview if server rejected
             setLastError(msg.message);
             window.setTimeout(() => {
               setLastError((cur) => (cur === msg.message ? null : cur));
@@ -164,6 +271,10 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
       };
 
       ws.onclose = () => {
+        if (pingTimer !== null) {
+          window.clearInterval(pingTimer);
+          pingTimer = null;
+        }
         if (disposed) return;
         setConnected(false);
         setReconnecting(true);
@@ -181,12 +292,26 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
     return () => {
       disposed = true;
       if (retryTimer !== null) window.clearTimeout(retryTimer);
+      if (pingTimer !== null) window.clearInterval(pingTimer);
       if (wsRef.current) {
         wsRef.current.close();
         wsRef.current = null;
       }
     };
-  }, [roomId]);
+  }, [roomId, sendJoin]);
+
+  const submitPassword = useCallback(
+    (password: string) => {
+      const clean = password.trim();
+      passwordRef.current = clean;
+      saveSessionPass(roomId, clean);
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        sendJoin(ws, clean);
+      }
+    },
+    [roomId, sendJoin]
+  );
 
   const clearError = useCallback(() => setLastError(null), []);
   const sit = useCallback((color: Color) => send({ type: 'sit', color }), [send]);
@@ -201,8 +326,22 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
     [send]
   );
   const sendMove = useCallback(
-    (from: string, to: string, promotion?: Exclude<PieceSymbol, 'p' | 'k'>) =>
-      send({ type: 'move', from, to, promotion }),
+    (from: string, to: string, promotion?: Exclude<PieceSymbol, 'p' | 'k'>) => {
+      // Optimistic local move for 0ms visual lag!
+      const cur = roomStateRef.current;
+      if (cur && cur.status === 'playing') {
+        const applied = tryApplyMove(cur.fen, from, to, promotion);
+        if (applied) {
+          setOptimistic({
+            basePly: cur.moves.length,
+            fen: applied.fenAfter,
+            from,
+            to,
+          });
+        }
+      }
+      send({ type: 'move', from, to, promotion });
+    },
     [send]
   );
   const resign = useCallback(() => send({ type: 'resign' }), [send]);
@@ -227,15 +366,34 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
     [send]
   );
 
+  const activeOptimistic =
+    optimistic && roomState && optimistic.basePly === roomState.moves.length ? optimistic : null;
+
+  const displayFen = activeOptimistic?.fen ?? roomState?.fen ?? null;
+  const serverLast =
+    roomState && roomState.moves.length > 0
+      ? roomState.moves[roomState.moves.length - 1]
+      : null;
+  const displayLastMove = activeOptimistic
+    ? { from: activeOptimistic.from, to: activeOptimistic.to }
+    : serverLast
+      ? { from: serverLast.from, to: serverLast.to }
+      : null;
+
   return {
     connected,
     reconnecting,
+    latencyMs,
     clientId,
     mySeat,
     roomState,
+    displayFen,
+    displayLastMove,
     clockOffsetMs,
     lastError,
     clearError,
+    authPrompt,
+    submitPassword,
     floatingEmotes,
     peerH2h,
     sit,
