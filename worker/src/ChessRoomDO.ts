@@ -7,6 +7,8 @@ import {
   createRoomState,
   disconnectClient,
   getClientSeat,
+  isValidRoomCode,
+  normalizeRoomCode,
   offerOrAcceptDraw,
   placeSpectatorBet,
   requestRematch,
@@ -17,6 +19,7 @@ import {
   standFromChair,
   toPublicRoomState,
   updateRoomConfig,
+  verifyRoomAccess,
   type ClientMessage,
   type EmoteEvent,
   type GameModeId,
@@ -37,10 +40,15 @@ interface SocketAttachment {
   tokenHash: string;
   joined: boolean;
   lastEmoteAt: number;
+  failedAuthCount: number;
+  authLockedUntil: number;
 }
 
 const STORAGE_KEY = 'room_state';
 const EMOTE_COOLDOWN_MS = 400;
+const MAX_WS_PAYLOAD_CHARS = 8192;
+const MAX_FAILED_AUTH = 6;
+const AUTH_LOCKOUT_MS = 30_000;
 
 async function sha256Hex(input: string): Promise<string> {
   const bytes = new TextEncoder().encode(input);
@@ -78,7 +86,7 @@ export class ChessRoomDO extends DurableObject<Env> {
   private async ensureState(roomId: string): Promise<RoomState> {
     const existing = await this.loadState();
     if (existing) return existing;
-    const created = createRoomState(roomId, 'Mesa EleitoChess', Date.now());
+    const created = createRoomState(roomId, 'Mesa EleitoChess', Date.now(), null);
     await this.saveState(created);
     return created;
   }
@@ -86,10 +94,12 @@ export class ChessRoomDO extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
 
-    // WebSocket upgrade handled via Hibernation API
     if (request.headers.get('Upgrade')?.toLowerCase() === 'websocket') {
-      const roomId = url.searchParams.get('roomId') || 'mesa';
-      await this.ensureState(roomId);
+      const cleanCode = normalizeRoomCode(url.searchParams.get('roomId') || '');
+      if (!isValidRoomCode(cleanCode)) {
+        return new Response('Invalid 5-char room code', { status: 400 });
+      }
+      await this.ensureState(cleanCode);
 
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair);
@@ -101,6 +111,8 @@ export class ChessRoomDO extends DurableObject<Env> {
         tokenHash: '',
         joined: false,
         lastEmoteAt: 0,
+        failedAuthCount: 0,
+        authLockedUntil: 0,
       };
       server.serializeAttachment(attachment);
 
@@ -111,15 +123,21 @@ export class ChessRoomDO extends DurableObject<Env> {
       const body = (await request.json().catch(() => ({}))) as {
         roomId?: string;
         roomName?: string;
+        password?: string;
         timeControl?: Partial<TimeControlConfig>;
         modeId?: GameModeId;
         customFen?: string;
       };
       const now = Date.now();
-      const roomId = body.roomId || 'mesa';
+      const roomId = normalizeRoomCode(body.roomId || '');
+      if (!isValidRoomCode(roomId)) {
+        return Response.json({ error: 'Código de 5 caracteres inválido.' }, { status: 400 });
+      }
       let state = await this.loadState();
       if (!state) {
-        state = createRoomState(roomId, body.roomName ?? 'Mesa EleitoChess', now);
+        const cleanPass = typeof body.password === 'string' ? body.password.trim().slice(0, 64) : '';
+        const passwordHash = cleanPass ? await sha256Hex(`${roomId}:${cleanPass}`) : null;
+        state = createRoomState(roomId, body.roomName ?? 'Mesa EleitoChess', now, passwordHash);
         if (body.timeControl || body.modeId) {
           updateRoomConfig(state, '__init__', {
             timeControl: body.timeControl,
@@ -133,6 +151,7 @@ export class ChessRoomDO extends DurableObject<Env> {
         {
           roomId: state.roomId,
           roomName: state.roomName,
+          hasPassword: Boolean(state.passwordHash),
           state: toPublicRoomState(state, now),
         },
         { status: 201 }
@@ -149,8 +168,17 @@ export class ChessRoomDO extends DurableObject<Env> {
         await this.saveState(state);
         await this.scheduleAlarm(state, now);
       }
+      if (state.passwordHash) {
+        return Response.json({
+          exists: true,
+          roomId: state.roomId,
+          roomName: state.roomName,
+          hasPassword: true,
+        });
+      }
       return Response.json({
         exists: true,
+        hasPassword: false,
         state: toPublicRoomState(state, now),
       });
     }
@@ -160,6 +188,11 @@ export class ChessRoomDO extends DurableObject<Env> {
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const raw = typeof message === 'string' ? message : new TextDecoder().decode(message);
+    if (raw.length > MAX_WS_PAYLOAD_CHARS) {
+      this.send(ws, { type: 'error', message: 'Mensagem muito grande.' });
+      return;
+    }
+
     let msg: ClientMessage;
     try {
       msg = JSON.parse(raw) as ClientMessage;
@@ -173,29 +206,75 @@ export class ChessRoomDO extends DurableObject<Env> {
       return;
     }
 
+    if (msg.type === 'ping') {
+      this.send(ws, { type: 'pong', ts: Number(msg.ts) || Date.now(), serverNow: Date.now() });
+      return;
+    }
+
     const attachment = (ws.deserializeAttachment() as SocketAttachment | null) ?? {
       clientId: crypto.randomUUID(),
       name: 'Jogador',
       tokenHash: '',
       joined: false,
       lastEmoteAt: 0,
+      failedAuthCount: 0,
+      authLockedUntil: 0,
     };
 
     const now = Date.now();
 
     if (msg.type === 'join') {
-      const state = await this.ensureState(msg.roomId || 'mesa');
-      if (checkClockTimeout(state, now)) {
-        await this.scheduleAlarm(state, now);
+      const cleanCode = normalizeRoomCode(msg.roomId || '');
+      if (!isValidRoomCode(cleanCode)) {
+        this.send(ws, { type: 'error', message: 'Código de mesa deve ter 5 caracteres.' });
+        return;
       }
 
+      if (attachment.authLockedUntil > now) {
+        this.send(ws, {
+          type: 'auth-required',
+          roomId: cleanCode,
+          roomName: 'Mesa protegida',
+          message: 'Muitas tentativas incorretas. Aguarde alguns segundos.',
+        });
+        return;
+      }
+
+      const state = await this.ensureState(cleanCode);
       const playerToken =
         typeof msg.playerToken === 'string' && msg.playerToken.trim().length >= 8
           ? msg.playerToken.trim().slice(0, 128)
           : generateToken();
       const tokenHash = await sha256Hex(playerToken);
-      const cleanName = String(msg.name ?? '').trim().slice(0, 24) || 'Jogador';
 
+      const providedPass = typeof msg.password === 'string' ? msg.password.trim().slice(0, 64) : '';
+      const passHash = providedPass ? await sha256Hex(`${cleanCode}:${providedPass}`) : null;
+
+      if (!verifyRoomAccess(state, passHash, tokenHash)) {
+        if (providedPass) {
+          attachment.failedAuthCount = (attachment.failedAuthCount || 0) + 1;
+          if (attachment.failedAuthCount >= MAX_FAILED_AUTH) {
+            attachment.authLockedUntil = now + AUTH_LOCKOUT_MS;
+          }
+          ws.serializeAttachment(attachment);
+        }
+        this.send(ws, {
+          type: 'auth-required',
+          roomId: state.roomId,
+          roomName: state.roomName,
+          message: providedPass ? 'Senha incorreta. Tente novamente.' : 'Esta mesa exige senha para entrar.',
+        });
+        return;
+      }
+
+      attachment.failedAuthCount = 0;
+      attachment.authLockedUntil = 0;
+
+      if (checkClockTimeout(state, now)) {
+        await this.scheduleAlarm(state, now);
+      }
+
+      const cleanName = String(msg.name ?? '').trim().slice(0, 24) || 'Jogador';
       const { seat } = addOrReconnectClient(state, attachment.clientId, cleanName, tokenHash);
       attachment.name = cleanName;
       attachment.tokenHash = tokenHash;
@@ -304,7 +383,22 @@ export class ChessRoomDO extends DurableObject<Env> {
         }
         await this.saveState(state);
         await this.scheduleAlarm(state, now);
-        this.broadcastState(state, now);
+        if (res.move) {
+          this.broadcast({
+            type: 'move-applied',
+            move: res.move,
+            fen: state.fen,
+            turn: state.turn,
+            clock: state.clock,
+            drawOfferBy: state.drawOfferBy,
+            status: state.status,
+            result: state.result,
+            lastSettlements: state.lastSettlements,
+            serverNow: now,
+          });
+        } else {
+          this.broadcastState(state, now);
+        }
         return;
       }
 

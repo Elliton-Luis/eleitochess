@@ -16,7 +16,7 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ?? '')
 
 const roomManager = new RoomManager();
 
-function applyCors(req: http.IncomingMessage, res: http.ServerResponse): void {
+function applySecurityAndCors(req: http.IncomingMessage, res: http.ServerResponse): void {
   const origin = req.headers.origin;
   if (ALLOWED_ORIGINS.length === 0) {
     res.setHeader('Access-Control-Allow-Origin', origin ?? '*');
@@ -26,6 +26,10 @@ function applyCors(req: http.IncomingMessage, res: http.ServerResponse): void {
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
 }
 
 function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
@@ -40,7 +44,7 @@ async function readJsonBody(req: http.IncomingMessage): Promise<Record<string, u
   for await (const chunk of req) {
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     total += buf.length;
-    if (total > 64 * 1024) {
+    if (total > 16 * 1024) {
       throw new Error('Payload too large');
     }
     chunks.push(buf);
@@ -52,7 +56,7 @@ async function readJsonBody(req: http.IncomingMessage): Promise<Record<string, u
 }
 
 const server = http.createServer(async (req, res) => {
-  applyCors(req, res);
+  applySecurityAndCors(req, res);
 
   if (req.method === 'OPTIONS') {
     res.statusCode = 204;
@@ -77,6 +81,7 @@ const server = http.createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const state = roomManager.createRoom({
         roomName: typeof body.roomName === 'string' ? body.roomName : undefined,
+        password: typeof body.password === 'string' ? body.password : undefined,
         timeControl:
           body.timeControl && typeof body.timeControl === 'object'
             ? (body.timeControl as Partial<TimeControlConfig>)
@@ -88,6 +93,7 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 201, {
         roomId: state.roomId,
         roomName: state.roomName,
+        hasPassword: Boolean(state.passwordHash),
         state: toPublicRoomState(state, now),
       });
     } catch {
@@ -106,8 +112,19 @@ const server = http.createServer(async (req, res) => {
     }
     const now = Date.now();
     checkClockTimeout(entry.state, now);
+    // Do not expose game details of password-protected rooms to unauthenticated HTTP callers
+    if (entry.state.passwordHash) {
+      sendJson(res, 200, {
+        exists: true,
+        roomId: entry.state.roomId,
+        roomName: entry.state.roomName,
+        hasPassword: true,
+      });
+      return;
+    }
     sendJson(res, 200, {
       exists: true,
+      hasPassword: false,
       state: toPublicRoomState(entry.state, now),
     });
     return;
@@ -116,7 +133,7 @@ const server = http.createServer(async (req, res) => {
   sendJson(res, 404, { error: 'Rota não encontrada.' });
 });
 
-const wss = new WebSocketServer({ noServer: true });
+const wss = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 });
 
 server.on('upgrade', (req, socket, head) => {
   const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);

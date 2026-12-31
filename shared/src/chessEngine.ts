@@ -105,6 +105,70 @@ export function evaluateGameEnd(
   return null;
 }
 
+export interface MaterialBalance {
+  /** Pieces captured BY white (i.e. missing black pieces compared to startFen) */
+  capturedByWhite: PieceSymbol[];
+  /** Pieces captured BY black (i.e. missing white pieces compared to startFen) */
+  capturedByBlack: PieceSymbol[];
+  /** Positive means White is ahead in material; negative means Black is ahead */
+  materialDiff: number;
+}
+
+const PIECE_VALUES: Record<PieceSymbol, number> = {
+  p: 1,
+  n: 3,
+  b: 3,
+  r: 5,
+  q: 9,
+  k: 0,
+};
+
+const CAPTURE_SORT_ORDER: PieceSymbol[] = ['q', 'r', 'b', 'n', 'p'];
+
+export function computeMaterialBalance(fen: string, startFen?: string): MaterialBalance {
+  const current = getBoardPieces(fen);
+  const base = startFen
+    ? getBoardPieces(startFen)
+    : getBoardPieces('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+
+  const countMap = (list: PieceOnSquare[], color: Color) => {
+    const counts: Record<PieceSymbol, number> = { p: 0, n: 0, b: 0, r: 0, q: 0, k: 0 };
+    for (const p of list) {
+      if (p.color === color) counts[p.type]++;
+    }
+    return counts;
+  };
+
+  const curW = countMap(current, 'w');
+  const curB = countMap(current, 'b');
+  const baseW = countMap(base, 'w');
+  const baseB = countMap(base, 'b');
+
+  const capturedByWhite: PieceSymbol[] = [];
+  const capturedByBlack: PieceSymbol[] = [];
+
+  for (const sym of CAPTURE_SORT_ORDER) {
+    const missingB = Math.max(0, baseB[sym] - curB[sym]);
+    for (let i = 0; i < missingB; i++) capturedByWhite.push(sym);
+
+    const missingW = Math.max(0, baseW[sym] - curW[sym]);
+    for (let i = 0; i < missingW; i++) capturedByBlack.push(sym);
+  }
+
+  let wScore = 0;
+  let bScore = 0;
+  for (const sym of CAPTURE_SORT_ORDER) {
+    wScore += curW[sym] * PIECE_VALUES[sym];
+    bScore += curB[sym] * PIECE_VALUES[sym];
+  }
+
+  return {
+    capturedByWhite,
+    capturedByBlack,
+    materialDiff: wScore - bScore,
+  };
+}
+
 /**
  * Strictly validates and executes a move against official chess rules (including custom FENs).
  * Returns null if the move is illegal.

@@ -1,4 +1,5 @@
 export * from './types.js';
+export * from './roomCode.js';
 export * from './modes.js';
 export * from './timeControl.js';
 export * from './chessEngine.js';

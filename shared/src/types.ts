@@ -120,6 +120,8 @@ export interface HeadToHeadSummary {
 export interface RoomState {
   roomId: string;
   roomName: string;
+  /** Room-salted SHA-256 hash when the creator set an optional password */
+  passwordHash: string | null;
   status: GameStatus;
   config: RoomConfig;
   seats: {
@@ -145,6 +147,7 @@ export interface RoomState {
 export interface PublicRoomState {
   roomId: string;
   roomName: string;
+  hasPassword: boolean;
   status: GameStatus;
   config: RoomConfig;
   seats: {

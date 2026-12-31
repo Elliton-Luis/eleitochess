@@ -1,5 +1,6 @@
 import { getTurnFromFen, tryApplyMove } from './chessEngine.js';
 import { CLASSIC_FEN, getModePreset, validateCustomFen } from './modes.js';
+import { timingSafeEqualStr } from './roomCode.js';
 import {
   computeRemainingMs,
   createInitialClock,
@@ -11,6 +12,7 @@ import type {
   Color,
   GameEndReason,
   GameModeId,
+  MoveRecord,
   PieceSymbol,
   PublicRoomState,
   RoomState,
@@ -21,11 +23,17 @@ export const MAX_BET_OPEN_PLY = 4; // Apostas abertas até o fim do 2º lance co
 export const MIN_BET_AMOUNT = 10;
 export const MAX_BET_AMOUNT = 100_000;
 
-export function createRoomState(roomId: string, roomName: string, nowMs: number): RoomState {
+export function createRoomState(
+  roomId: string,
+  roomName: string,
+  nowMs: number,
+  passwordHash: string | null = null
+): RoomState {
   const cleanName = roomName.trim().slice(0, 48) || 'Mesa EleitoChess';
   return {
     roomId,
     roomName: cleanName,
+    passwordHash,
     status: 'lobby',
     config: {
       timeControl: { ...DEFAULT_TIME_CONTROL },
@@ -47,10 +55,29 @@ export function createRoomState(roomId: string, roomName: string, nowMs: number)
   };
 }
 
+export function verifyRoomAccess(
+  state: RoomState,
+  providedPasswordHash: string | null,
+  playerTokenHash: string
+): boolean {
+  if (!state.passwordHash) return true;
+  // Already-seated players reconnecting with their valid seat token can re-enter smoothly
+  if (
+    playerTokenHash &&
+    ((state.seats.w && timingSafeEqualStr(state.seats.w.tokenHash, playerTokenHash)) ||
+      (state.seats.b && timingSafeEqualStr(state.seats.b.tokenHash, playerTokenHash)))
+  ) {
+    return true;
+  }
+  if (!providedPasswordHash) return false;
+  return timingSafeEqualStr(state.passwordHash, providedPasswordHash);
+}
+
 export function toPublicRoomState(state: RoomState, nowMs: number): PublicRoomState {
   return {
     roomId: state.roomId,
     roomName: state.roomName,
+    hasPassword: Boolean(state.passwordHash),
     status: state.status,
     config: state.config,
     seats: {
@@ -382,7 +409,7 @@ export function applyPlayerMove(
   to: string,
   promotion: Exclude<PieceSymbol, 'p' | 'k'> | undefined,
   nowMs: number
-): { ok: boolean; error?: string; finished?: boolean } {
+): { ok: boolean; error?: string; finished?: boolean; move?: MoveRecord } {
   if (state.status !== 'playing') {
     return { ok: false, error: 'A partida não está em andamento.' };
   }
@@ -421,7 +448,7 @@ export function applyPlayerMove(
   state.turn = getTurnFromFen(applied.fenAfter);
   state.drawOfferBy = null;
 
-  state.moves.push({
+  const moveRecord: MoveRecord = {
     ply: state.moves.length + 1,
     from: applied.from,
     to: applied.to,
@@ -432,14 +459,15 @@ export function applyPlayerMove(
     promotion: applied.promotion,
     fenAfter: applied.fenAfter,
     timestamp: nowMs,
-  });
+  };
+  state.moves.push(moveRecord);
 
   if (applied.gameEnd) {
     finishMatch(state, applied.gameEnd.winner, applied.gameEnd.reason, nowMs);
-    return { ok: true, finished: true };
+    return { ok: true, finished: true, move: moveRecord };
   }
 
-  return { ok: true, finished: false };
+  return { ok: true, finished: false, move: moveRecord };
 }
 
 export function resignMatch(

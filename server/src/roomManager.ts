@@ -8,16 +8,21 @@ import {
   createRoomState,
   disconnectClient,
   getClientSeat,
+  isValidRoomCode,
+  normalizeRoomCode,
   offerOrAcceptDraw,
   placeSpectatorBet,
   requestRematch,
   resignMatch,
+  ROOM_CODE_ALPHABET,
+  ROOM_CODE_LENGTH,
   setSeatReady,
   setSpectatorCheer,
   sitOnChair,
   standFromChair,
   toPublicRoomState,
   updateRoomConfig,
+  verifyRoomAccess,
   type ClientMessage,
   type EmoteEvent,
   type GameModeId,
@@ -32,6 +37,8 @@ interface ConnectedClient {
   name: string;
   tokenHash: string;
   lastEmoteAt: number;
+  msgCount: number;
+  msgWindowStart: number;
 }
 
 interface RoomEntry {
@@ -43,29 +50,37 @@ interface RoomEntry {
 
 const IDLE_ROOM_TTL_MS = 2 * 60 * 60 * 1000;
 const EMOTE_COOLDOWN_MS = 400;
+const MAX_WS_PAYLOAD_BYTES = 8 * 1024;
+const MAX_MSGS_PER_SECOND = 30;
+const MAX_FAILED_AUTH = 6;
+const AUTH_LOCKOUT_MS = 30_000;
 
 export function hashToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
+export function hashRoomPassword(roomId: string, password: string): string {
+  return crypto.createHash('sha256').update(`${roomId}:${password}`).digest('hex');
+}
+
 export function generateRoomId(): string {
-  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
   let id = '';
-  const bytes = crypto.randomBytes(6);
-  for (let i = 0; i < 6; i++) {
-    id += alphabet[bytes[i] % alphabet.length];
+  const bytes = crypto.randomBytes(ROOM_CODE_LENGTH);
+  for (let i = 0; i < ROOM_CODE_LENGTH; i++) {
+    id += ROOM_CODE_ALPHABET[bytes[i] % ROOM_CODE_ALPHABET.length];
   }
   return id;
 }
 
 export function sanitizeRoomId(raw: string): string {
-  const clean = raw.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 32);
-  return clean || generateRoomId();
+  const clean = normalizeRoomCode(raw);
+  return isValidRoomCode(clean) ? clean : generateRoomId();
 }
 
 export class RoomManager {
   private readonly rooms = new Map<string, RoomEntry>();
   private readonly socketMeta = new WeakMap<WebSocket, { roomId: string; clientId: string }>();
+  private readonly authFailures = new WeakMap<WebSocket, { count: number; until: number }>();
   private cleanupTimer: ReturnType<typeof setInterval>;
 
   constructor() {
@@ -84,6 +99,7 @@ export class RoomManager {
   createRoom(options?: {
     roomId?: string;
     roomName?: string;
+    password?: string;
     timeControl?: Partial<TimeControlConfig>;
     modeId?: GameModeId;
     customFen?: string;
@@ -100,7 +116,10 @@ export class RoomManager {
       return existing.state;
     }
 
-    const state = createRoomState(roomId, options?.roomName ?? 'Mesa EleitoChess', now);
+    const cleanPass = typeof options?.password === 'string' ? options.password.trim().slice(0, 64) : '';
+    const passwordHash = cleanPass ? hashRoomPassword(roomId, cleanPass) : null;
+
+    const state = createRoomState(roomId, options?.roomName ?? 'Mesa EleitoChess', now, passwordHash);
     if (options?.timeControl || options?.modeId) {
       updateRoomConfig(state, '__init__', {
         timeControl: options.timeControl,
@@ -119,7 +138,9 @@ export class RoomManager {
   }
 
   getRoom(roomId: string): RoomEntry | undefined {
-    return this.rooms.get(sanitizeRoomId(roomId));
+    const clean = normalizeRoomCode(roomId);
+    if (!isValidRoomCode(clean)) return undefined;
+    return this.rooms.get(clean);
   }
 
   getOrCreateRoom(roomId: string): RoomEntry {
@@ -131,6 +152,11 @@ export class RoomManager {
   }
 
   handleMessage(ws: WebSocket, rawData: string): void {
+    if (Buffer.byteLength(rawData, 'utf8') > MAX_WS_PAYLOAD_BYTES) {
+      this.send(ws, { type: 'error', message: 'Mensagem muito grande.' });
+      return;
+    }
+
     let msg: ClientMessage;
     try {
       msg = JSON.parse(rawData) as ClientMessage;
@@ -141,6 +167,11 @@ export class RoomManager {
 
     if (!msg || typeof msg.type !== 'string') {
       this.send(ws, { type: 'error', message: 'Tipo de mensagem ausente.' });
+      return;
+    }
+
+    if (msg.type === 'ping') {
+      this.send(ws, { type: 'pong', ts: Number(msg.ts) || Date.now(), serverNow: Date.now() });
       return;
     }
 
@@ -163,6 +194,17 @@ export class RoomManager {
     }
 
     const now = Date.now();
+    // Lightweight per-socket rate limiting
+    if (now - client.msgWindowStart > 1000) {
+      client.msgWindowStart = now;
+      client.msgCount = 0;
+    }
+    client.msgCount++;
+    if (client.msgCount > MAX_MSGS_PER_SECOND) {
+      this.send(ws, { type: 'error', message: 'Muitas ações seguidas. Aguarde um instante.' });
+      return;
+    }
+
     room.lastActivityAt = now;
 
     switch (msg.type) {
@@ -230,7 +272,23 @@ export class RoomManager {
           return;
         }
         this.rescheduleClockTimeout(room, now);
-        this.broadcastState(room, now);
+        // Broadcast tiny incremental delta instead of full move list (>95% bandwidth savings!)
+        if (res.move) {
+          this.broadcast(room, {
+            type: 'move-applied',
+            move: res.move,
+            fen: room.state.fen,
+            turn: room.state.turn,
+            clock: room.state.clock,
+            drawOfferBy: room.state.drawOfferBy,
+            status: room.state.status,
+            result: room.state.result,
+            lastSettlements: room.state.lastSettlements,
+            serverNow: now,
+          });
+        } else {
+          this.broadcastState(room, now);
+        }
         return;
       }
 
@@ -344,28 +402,69 @@ export class RoomManager {
     ws: WebSocket,
     msg: Extract<ClientMessage, { type: 'join' }>
   ): void {
-    // If socket was already in another room, clean up first
+    const now = Date.now();
+    const cleanCode = normalizeRoomCode(msg.roomId || '');
+    if (!isValidRoomCode(cleanCode)) {
+      this.send(ws, {
+        type: 'error',
+        message: 'Código de mesa inválido. Use exatamente 5 caracteres (ex: K7M9P).',
+      });
+      return;
+    }
+
+    // Brute-force password protection
+    const failState = this.authFailures.get(ws);
+    if (failState && failState.until > now) {
+      this.send(ws, {
+        type: 'auth-required',
+        roomId: cleanCode,
+        roomName: 'Mesa protegida',
+        message: 'Muitas tentativas incorretas. Aguarde alguns segundos.',
+      });
+      return;
+    }
+
     if (this.socketMeta.has(ws)) {
       this.handleDisconnect(ws);
     }
 
-    const room = this.getOrCreateRoom(msg.roomId);
-    const now = Date.now();
+    const room = this.getOrCreateRoom(cleanCode);
     room.lastActivityAt = now;
 
-    // Check timeout before sending state
-    if (checkClockTimeout(room.state, now)) {
-      this.rescheduleClockTimeout(room, now);
-    }
-
-    const clientId = crypto.randomUUID();
     const playerToken =
       typeof msg.playerToken === 'string' && msg.playerToken.trim().length >= 8
         ? msg.playerToken.trim().slice(0, 128)
         : crypto.randomBytes(24).toString('hex');
     const tokenHash = hashToken(playerToken);
-    const cleanName = String(msg.name ?? '').trim().slice(0, 24) || 'Jogador';
 
+    const providedPass = typeof msg.password === 'string' ? msg.password.trim().slice(0, 64) : '';
+    const passHash = providedPass ? hashRoomPassword(cleanCode, providedPass) : null;
+
+    if (!verifyRoomAccess(room.state, passHash, tokenHash)) {
+      if (providedPass) {
+        const nextCount = (failState?.count ?? 0) + 1;
+        this.authFailures.set(ws, {
+          count: nextCount,
+          until: nextCount >= MAX_FAILED_AUTH ? now + AUTH_LOCKOUT_MS : 0,
+        });
+      }
+      this.send(ws, {
+        type: 'auth-required',
+        roomId: room.state.roomId,
+        roomName: room.state.roomName,
+        message: providedPass ? 'Senha incorreta. Tente novamente.' : 'Esta mesa exige senha para entrar.',
+      });
+      return;
+    }
+
+    this.authFailures.delete(ws);
+
+    if (checkClockTimeout(room.state, now)) {
+      this.rescheduleClockTimeout(room, now);
+    }
+
+    const clientId = crypto.randomUUID();
+    const cleanName = String(msg.name ?? '').trim().slice(0, 24) || 'Jogador';
     const { seat } = addOrReconnectClient(room.state, clientId, cleanName, tokenHash);
 
     room.clients.set(clientId, {
@@ -374,6 +473,8 @@ export class RoomManager {
       name: cleanName,
       tokenHash,
       lastEmoteAt: 0,
+      msgCount: 0,
+      msgWindowStart: now,
     });
     this.socketMeta.set(ws, { roomId: room.state.roomId, clientId });
 

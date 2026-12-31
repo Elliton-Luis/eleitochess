@@ -1,14 +1,20 @@
 import type {
+  BetSettlement,
+  ClockState,
   Color,
   EmoteEvent,
   GameModeId,
+  GameResult,
+  GameStatus,
+  MoveRecord,
   PieceSymbol,
   PublicRoomState,
   TimeControlConfig,
 } from './types.js';
 
 export type ClientMessage =
-  | { type: 'join'; roomId: string; name: string; playerToken?: string }
+  | { type: 'join'; roomId: string; name: string; playerToken?: string; password?: string }
+  | { type: 'ping'; ts: number }
   | { type: 'sit'; color: Color }
   | { type: 'stand' }
   | { type: 'ready'; ready: boolean }
@@ -54,6 +60,30 @@ export type ServerMessage =
   | {
       type: 'state';
       state: PublicRoomState;
+    }
+  | {
+      /** Lightweight incremental delta broadcast on each move (>95% smaller than full state) */
+      type: 'move-applied';
+      move: MoveRecord;
+      fen: string;
+      turn: Color;
+      clock: ClockState;
+      drawOfferBy: Color | null;
+      status: GameStatus;
+      result: GameResult | null;
+      lastSettlements: BetSettlement[];
+      serverNow: number;
+    }
+  | {
+      type: 'auth-required';
+      roomId: string;
+      roomName: string;
+      message: string;
+    }
+  | {
+      type: 'pong';
+      ts: number;
+      serverNow: number;
     }
   | {
       type: 'emote';
