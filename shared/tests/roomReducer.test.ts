@@ -1,0 +1,230 @@
+import { describe, expect, it } from 'vitest';
+import {
+  addOrReconnectClient,
+  applyPlayerMove,
+  checkClockTimeout,
+  createRoomState,
+  disconnectClient,
+  offerOrAcceptDraw,
+  placeSpectatorBet,
+  requestRematch,
+  resignMatch,
+  setSeatReady,
+  setSpectatorCheer,
+  sitOnChair,
+  standFromChair,
+  toPublicRoomState,
+  updateRoomConfig,
+} from '../src/index.js';
+
+describe('roomReducer', () => {
+  it('places newcomers in the spectator stands and never seats them automatically', () => {
+    const state = createRoomState('mesa-1', 'Mesa dos Amigos', 1000);
+    const res = addOrReconnectClient(state, 'c1', 'Elliton', 'hash-1');
+    expect(res.seat).toBeNull();
+    expect(state.seats.w).toBeNull();
+    expect(state.seats.b).toBeNull();
+    expect(state.spectators['c1']?.name).toBe('Elliton');
+  });
+
+  it('handles sitting, standing, occupied chair rejection, and token reconnection during active game', () => {
+    const state = createRoomState('mesa-1', 'Mesa', 1000);
+    addOrReconnectClient(state, 'c1', 'Elliton', 'hash-1');
+    addOrReconnectClient(state, 'c2', 'Guilherme', 'hash-2');
+
+    expect(sitOnChair(state, 'c1', 'Elliton', 'hash-1', 'w').ok).toBe(true);
+    expect(sitOnChair(state, 'c2', 'Guilherme', 'hash-2', 'w').ok).toBe(false);
+    expect(sitOnChair(state, 'c2', 'Guilherme', 'hash-2', 'b').ok).toBe(true);
+
+    // Stand up and sit back down
+    expect(standFromChair(state, 'c2').ok).toBe(true);
+    expect(state.seats.b).toBeNull();
+    expect(state.spectators['c2']).toBeDefined();
+    expect(sitOnChair(state, 'c2', 'Guilherme', 'hash-2', 'b').ok).toBe(true);
+
+    // Start match
+    setSeatReady(state, 'c1', true, 2000);
+    setSeatReady(state, 'c2', true, 2100);
+    expect(state.status).toBe('playing');
+
+    // Disconnect c1 mid-game -> seat stays reserved
+    disconnectClient(state, 'c1');
+    expect(state.seats.w).not.toBeNull();
+    expect(state.seats.w?.connected).toBe(false);
+
+    // Reconnect with new socket clientId but same tokenHash -> reclaims White seat!
+    const recon = addOrReconnectClient(state, 'c1-new', 'Elliton', 'hash-1');
+    expect(recon.seat).toBe('w');
+    expect(state.seats.w?.clientId).toBe('c1-new');
+    expect(state.seats.w?.connected).toBe(true);
+  });
+
+  it('starts only when both players are ready and resets ready state on config change', () => {
+    const state = createRoomState('mesa-2', 'Mesa', 1000);
+    addOrReconnectClient(state, 'w1', 'Ana', 'hw');
+    addOrReconnectClient(state, 'b1', 'Beto', 'hb');
+    addOrReconnectClient(state, 's1', 'Spec', 'hs');
+
+    sitOnChair(state, 'w1', 'Ana', 'hw', 'w');
+    sitOnChair(state, 'b1', 'Beto', 'hb', 'b');
+
+    // Only White ready -> does not start
+    const r1 = setSeatReady(state, 'w1', true, 2000);
+    expect(r1.ok).toBe(true);
+    expect(r1.started).toBe(false);
+    expect(state.status).toBe('lobby');
+
+    // Spectator cannot change config when players are seated
+    expect(
+      updateRoomConfig(state, 's1', {
+        timeControl: { initialMs: 30_000, incrementMs: 30_000, unlimited: false },
+      }).ok
+    ).toBe(false);
+
+    // Seated player changes config -> resets White's ready back to false!
+    const cfg = updateRoomConfig(state, 'b1', {
+      timeControl: { initialMs: 30_000, incrementMs: 30_000, unlimited: false },
+      modeId: 'all-queens',
+    });
+    expect(cfg.ok).toBe(true);
+    expect(state.seats.w?.ready).toBe(false);
+    expect(state.seats.b?.ready).toBe(false);
+    expect(state.config.modeId).toBe('all-queens');
+
+    // Both ready -> starts!
+    expect(setSeatReady(state, 'w1', true, 3000).started).toBe(false);
+    expect(setSeatReady(state, 'b1', true, 3100).started).toBe(true);
+    expect(state.status).toBe('playing');
+    expect(state.clock.running).toBe(true);
+    expect(state.clock.turnStartedAt).toBe(3100);
+  });
+
+  it('enforces turn order, blocks spectators from moving, updates clock with increment, and detects timeout', () => {
+    const state = createRoomState('mesa-3', 'Mesa', 1000);
+    addOrReconnectClient(state, 'w1', 'W', 'hw');
+    addOrReconnectClient(state, 'b1', 'B', 'hb');
+    addOrReconnectClient(state, 's1', 'S', 'hs');
+    sitOnChair(state, 'w1', 'W', 'hw', 'w');
+    sitOnChair(state, 'b1', 'B', 'hb', 'b');
+    updateRoomConfig(state, 'w1', {
+      timeControl: { initialMs: 10_000, incrementMs: 2_000, unlimited: false },
+    });
+    setSeatReady(state, 'w1', true, 5000);
+    setSeatReady(state, 'b1', true, 5000);
+
+    // Spectator move rejected
+    expect(applyPlayerMove(state, 's1', 'e2', 'e4', undefined, 6000).ok).toBe(false);
+    // Out-of-turn move rejected
+    expect(applyPlayerMove(state, 'b1', 'e7', 'e5', undefined, 6000).ok).toBe(false);
+
+    // White moves after 3 seconds -> 10_000 - 3_000 + 2_000 = 9_000ms
+    const m1 = applyPlayerMove(state, 'w1', 'e2', 'e4', undefined, 8000);
+    expect(m1.ok).toBe(true);
+    expect(state.clock.whiteMs).toBe(9_000);
+    expect(state.turn).toBe('b');
+
+    // Black runs out of time after 11 seconds (8000 + 11000 = 19000)
+    const timedOut = checkClockTimeout(state, 19_000);
+    expect(timedOut).toBe(true);
+    expect(state.status).toBe('finished');
+    expect(state.result?.winner).toBe('w');
+    expect(state.result?.reason).toBe('timeout');
+  });
+
+  it('supports resign, mutual draw agreement, and rematch with optional side swap', () => {
+    const state = createRoomState('mesa-4', 'Mesa', 1000);
+    addOrReconnectClient(state, 'w1', 'Ana', 'hw');
+    addOrReconnectClient(state, 'b1', 'Beto', 'hb');
+    sitOnChair(state, 'w1', 'Ana', 'hw', 'w');
+    sitOnChair(state, 'b1', 'Beto', 'hb', 'b');
+    setSeatReady(state, 'w1', true, 2000);
+    setSeatReady(state, 'b1', true, 2000);
+
+    // White offers draw, White trying again does not accept own draw
+    expect(offerOrAcceptDraw(state, 'w1', 3000)).toEqual({ ok: true, accepted: false });
+    expect(offerOrAcceptDraw(state, 'w1', 3100)).toEqual({ ok: true, accepted: false });
+    expect(state.status).toBe('playing');
+
+    // Black accepts draw
+    expect(offerOrAcceptDraw(state, 'b1', 3200)).toEqual({ ok: true, accepted: true });
+    expect(state.status).toBe('finished');
+    expect(state.result?.winner).toBe('draw');
+    expect(state.result?.reason).toBe('draw-agreement');
+
+    // Rematch with side swap
+    expect(requestRematch(state, 'w1', true, 4000)).toEqual({ ok: true, started: false });
+    expect(requestRematch(state, 'b1', true, 4100)).toEqual({ ok: true, started: true });
+    expect(state.status).toBe('playing');
+    // Sides swapped: Beto is now White, Ana is Black
+    expect(state.seats.w?.clientId).toBe('b1');
+    expect(state.seats.b?.clientId).toBe('w1');
+
+    // New White (b1) resigns -> Ana (Black) wins
+    expect(resignMatch(state, 'b1', 5000).ok).toBe(true);
+    expect(state.result?.winner).toBe('b');
+    expect(state.result?.reason).toBe('resign');
+  });
+
+  it('manages spectator cheering/betting rules, blocks seated players, closes after ply 4, and settles payouts on win & draw', () => {
+    const state = createRoomState('mesa-5', 'Mesa', 1000);
+    addOrReconnectClient(state, 'w1', 'W', 'hw');
+    addOrReconnectClient(state, 'b1', 'B', 'hb');
+    addOrReconnectClient(state, 's1', 'Spec1', 'hs1');
+    addOrReconnectClient(state, 's2', 'Spec2', 'hs2');
+    addOrReconnectClient(state, 's3', 'Spec3', 'hs3');
+    sitOnChair(state, 'w1', 'W', 'hw', 'w');
+    sitOnChair(state, 'b1', 'B', 'hb', 'b');
+
+    // Seated player cannot bet
+    expect(placeSpectatorBet(state, 'w1', 'w', 100).ok).toBe(false);
+
+    // Spectators bet in lobby
+    expect(placeSpectatorBet(state, 's1', 'w', 200).ok).toBe(true);
+    expect(placeSpectatorBet(state, 's2', 'b', 300).ok).toBe(true);
+    expect(setSpectatorCheer(state, 's3', 'w').ok).toBe(true);
+
+    // Start match and play 4 plies (2 full moves)
+    setSeatReady(state, 'w1', true, 2000);
+    setSeatReady(state, 'b1', true, 2000);
+    applyPlayerMove(state, 'w1', 'e2', 'e4', undefined, 2100);
+    applyPlayerMove(state, 'b1', 'e7', 'e5', undefined, 2200);
+    applyPlayerMove(state, 'w1', 'g1', 'f3', undefined, 2300);
+    // Still ply 3 (< 4) -> s3 can still bet!
+    expect(placeSpectatorBet(state, 's3', 'w', 100).ok).toBe(true);
+    applyPlayerMove(state, 'b1', 'b8', 'c6', undefined, 2400);
+    // Now ply 4 -> bets are closed!
+    expect(placeSpectatorBet(state, 's3', 'b', 50).ok).toBe(false);
+
+    // White wins by Black resigning -> totalPool = 600, whitePool = 300
+    // s1 staked 200 -> payout 400 (+200 net); s3 staked 100 -> payout 200 (+100 net); s2 -> 0 (-300 net)
+    resignMatch(state, 'b1', 3000);
+    const pub = toPublicRoomState(state, 3000);
+    expect(pub.bets).toEqual([]);
+    expect(pub.lastSettlements).toEqual(
+      expect.arrayContaining([
+        { clientId: 's1', side: 'w', staked: 200, payout: 400, net: 200 },
+        { clientId: 's2', side: 'b', staked: 300, payout: 0, net: -300 },
+        { clientId: 's3', side: 'w', staked: 100, payout: 200, net: 100 },
+      ])
+    );
+
+    // Rematch -> bet only on White, finish in draw -> full refund (net 0)
+    requestRematch(state, 'w1', false, 4000);
+    requestRematch(state, 'b1', false, 4100);
+    expect(placeSpectatorBet(state, 's1', 'w', 100).ok).toBe(true);
+    offerOrAcceptDraw(state, 'w1', 4200);
+    offerOrAcceptDraw(state, 'b1', 4300);
+    expect(state.lastSettlements).toEqual([
+      { clientId: 's1', side: 'w', staked: 100, payout: 100, net: 0 },
+    ]);
+
+    // Rematch -> sole bettor on winning side gets 1.5x house bonus
+    requestRematch(state, 'w1', false, 5000);
+    requestRematch(state, 'b1', false, 5100);
+    expect(placeSpectatorBet(state, 's1', 'w', 200).ok).toBe(true);
+    resignMatch(state, 'b1', 5200);
+    expect(state.lastSettlements).toEqual([
+      { clientId: 's1', side: 'w', staked: 200, payout: 300, net: 100 },
+    ]);
+  });
+});

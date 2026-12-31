@@ -1,0 +1,15 @@
+{
+  "name": "eleitochess",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "install:all": "npm --prefix shared install && npm --prefix server install && npm --prefix web install && npm --prefix worker install",
+    "dev:server": "npm --prefix server run dev",
+    "dev:web": "npm --prefix web run dev",
+    "dev": "node scripts/dev.mjs",
+    "test": "npm --prefix shared run test",
+    "typecheck": "npm --prefix shared run typecheck && npm --prefix server run typecheck && npm --prefix web run typecheck && npm --prefix worker run typecheck",
+    "build": "npm --prefix shared run build && npm --prefix server run build && npm --prefix web run build",
+    "deploy:cf": "npm --prefix shared run build && npm --prefix web run build && ./worker/node_modules/.bin/wrangler deploy -c wrangler.jsonc"
+  }
+}

@@ -1,0 +1,479 @@
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import {
+  buildGhostBoardPieces,
+  getBoardPieces,
+  getKingSquareInCheck,
+  getLegalTargetsFromSquare,
+  getOrderedSquares,
+  getPremoveTargetsFromSquare,
+  isLightSquare,
+  isPremovePromotion,
+  isPromotionMove,
+  normalizedPointToSquare,
+  squareToGridPos,
+  type AnnotationColor,
+  type AnnotationsState,
+  type BoardOrientation,
+  type Color,
+  type PieceOnSquare,
+  type PieceSymbol,
+  type PremoveItem,
+} from '@eleitochess/shared';
+import type { PieceStyle } from '../lib/themes.ts';
+import { ArrowsLayer } from './ArrowsLayer.tsx';
+import { LegalMovesLayer } from './LegalMovesLayer.tsx';
+import { MarkersLayer } from './MarkersLayer.tsx';
+import { ChessPieceSvg } from './pieces.tsx';
+import { PremoveLayer } from './PremoveLayer.tsx';
+
+type PromotionPiece = Exclude<PieceSymbol, 'p' | 'k'>;
+
+interface ChessBoardProps {
+  fen: string;
+  turn: Color;
+  orientation: BoardOrientation;
+  mySeat: Color | null;
+  isPlaying: boolean;
+  lastMove?: { from: string; to: string } | null;
+  pieceStyle: PieceStyle;
+  annotations: AnnotationsState;
+  selectedAnnotationColor: AnnotationColor;
+  premoveQueue: PremoveItem[];
+  onPlayMove: (from: string, to: string, promotion?: PromotionPiece) => void;
+  onEnqueuePremove: (item: PremoveItem) => void;
+  onClearPremoves: () => void;
+  onRightSquareClick: (square: string, color: AnnotationColor) => void;
+  onDrawArrow: (
+    from: string,
+    to: string,
+    color: AnnotationColor,
+    lockImmediately: boolean
+  ) => void;
+  onLeftBoardClick: () => boolean; // returns true if a pending arrow was locked
+  onToggleArrowLock: (arrowId: string) => void;
+}
+
+const PROMO_OPTIONS: PromotionPiece[] = ['q', 'r', 'b', 'n'];
+
+export const ChessBoard: React.FC<ChessBoardProps> = ({
+  fen,
+  turn,
+  orientation,
+  mySeat,
+  isPlaying,
+  lastMove,
+  pieceStyle,
+  annotations,
+  selectedAnnotationColor,
+  premoveQueue,
+  onPlayMove,
+  onEnqueuePremove,
+  onClearPremoves,
+  onRightSquareClick,
+  onDrawArrow,
+  onLeftBoardClick,
+  onToggleArrowLock,
+}) => {
+  const boardRef = useRef<HTMLDivElement | null>(null);
+  const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
+  const [pendingPromo, setPendingPromo] = useState<{
+    from: string;
+    to: string;
+    isPremove: boolean;
+  } | null>(null);
+
+  const [dragging, setDragging] = useState<{
+    from: string;
+    piece: PieceOnSquare;
+    x: number;
+    y: number;
+    moved: boolean;
+  } | null>(null);
+
+  const [draftArrow, setDraftArrow] = useState<{
+    from: string;
+    to: string;
+    color: AnnotationColor;
+  } | null>(null);
+
+  const rightDragRef = useRef<{
+    from: string;
+    color: AnnotationColor;
+    lockImmediately: boolean;
+  } | null>(null);
+
+  const isMyTurn = Boolean(isPlaying && mySeat && turn === mySeat);
+  const canPremove = Boolean(isPlaying && mySeat && turn !== mySeat);
+
+  const orderedSquares = useMemo(() => getOrderedSquares(orientation), [orientation]);
+
+  const pieces = useMemo(() => {
+    if (canPremove && mySeat && premoveQueue.length > 0) {
+      return buildGhostBoardPieces(fen, mySeat, premoveQueue);
+    }
+    return getBoardPieces(fen);
+  }, [fen, canPremove, mySeat, premoveQueue]);
+
+  const pieceMap = useMemo(() => {
+    const map = new Map<string, PieceOnSquare>();
+    for (const p of pieces) map.set(p.square, p);
+    return map;
+  }, [pieces]);
+
+  const kingInCheckSq = useMemo(() => getKingSquareInCheck(fen), [fen]);
+
+  const legalTargets = useMemo(() => {
+    if (!selectedSquare || !isMyTurn) return [];
+    const p = pieceMap.get(selectedSquare);
+    if (!p || p.color !== mySeat) return [];
+    return getLegalTargetsFromSquare(fen, selectedSquare);
+  }, [selectedSquare, isMyTurn, pieceMap, mySeat, fen]);
+
+  const premoveTargets = useMemo(() => {
+    if (!selectedSquare || !canPremove || !mySeat) return [];
+    const p = pieceMap.get(selectedSquare);
+    if (!p || p.color !== mySeat) return [];
+    return getPremoveTargetsFromSquare(fen, mySeat, premoveQueue, selectedSquare);
+  }, [selectedSquare, canPremove, mySeat, pieceMap, fen, premoveQueue]);
+
+  const pointToSquare = useCallback(
+    (clientX: number, clientY: number): string | null => {
+      const el = boardRef.current;
+      if (!el) return null;
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return null;
+      const normX = (clientX - rect.left) / rect.width;
+      const normY = (clientY - rect.top) / rect.height;
+      return normalizedPointToSquare(normX, normY, orientation);
+    },
+    [orientation]
+  );
+
+  const resolveRightColor = useCallback(
+    (e: React.PointerEvent): AnnotationColor => {
+      if (e.altKey) return 'blue';
+      if (e.shiftKey) return 'green';
+      return selectedAnnotationColor;
+    },
+    [selectedAnnotationColor]
+  );
+
+  const attemptMoveOrPremove = useCallback(
+    (from: string, to: string): boolean => {
+      if (from === to) return false;
+      if (isMyTurn) {
+        const targets = getLegalTargetsFromSquare(fen, from);
+        if (!targets.some((t) => t.to === to)) return false;
+        if (isPromotionMove(fen, from, to)) {
+          setPendingPromo({ from, to, isPremove: false });
+          return true;
+        }
+        onPlayMove(from, to);
+        setSelectedSquare(null);
+        return true;
+      }
+
+      if (canPremove && mySeat) {
+        const targets = getPremoveTargetsFromSquare(fen, mySeat, premoveQueue, from);
+        if (!targets.includes(to)) return false;
+        const moving = pieceMap.get(from);
+        if (moving && isPremovePromotion(moving.type, mySeat, to)) {
+          setPendingPromo({ from, to, isPremove: true });
+          return true;
+        }
+        onEnqueuePremove({ from, to });
+        setSelectedSquare(null);
+        return true;
+      }
+
+      return false;
+    },
+    [isMyTurn, canPremove, mySeat, fen, premoveQueue, pieceMap, onPlayMove, onEnqueuePremove]
+  );
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pendingPromo) return;
+    const sq = pointToSquare(e.clientX, e.clientY);
+    if (!sq) return;
+
+    // Right mouse button -> start arrow / marker gesture
+    if (e.button === 2) {
+      e.preventDefault();
+      const color = resolveRightColor(e);
+      rightDragRef.current = { from: sq, color, lockImmediately: false };
+      setDraftArrow({ from: sq, to: sq, color });
+      setSelectedSquare(null);
+      return;
+    }
+
+    // Left click while right-dragging an arrow -> lock that arrow immediately!
+    if (e.button === 0 && rightDragRef.current) {
+      rightDragRef.current.lockImmediately = true;
+      return;
+    }
+
+    if (e.button !== 0) return;
+
+    // Check if left-click locks a pending arrow (or clears temporary annotations)
+    const lockedPending = onLeftBoardClick();
+    if (lockedPending) {
+      setSelectedSquare(null);
+      return;
+    }
+
+    // If we already selected a piece and clicked a valid destination -> move!
+    if (selectedSquare && selectedSquare !== sq) {
+      if (attemptMoveOrPremove(selectedSquare, sq)) {
+        return;
+      }
+    }
+
+    const piece = pieceMap.get(sq);
+    if (piece && mySeat && piece.color === mySeat && (isMyTurn || canPremove)) {
+      setSelectedSquare(sq);
+      const rect = boardRef.current!.getBoundingClientRect();
+      setDragging({
+        from: sq,
+        piece,
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top,
+        moved: false,
+      });
+      (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+    } else {
+      setSelectedSquare(null);
+    }
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (rightDragRef.current) {
+      const sq = pointToSquare(e.clientX, e.clientY);
+      if (sq) {
+        setDraftArrow({
+          from: rightDragRef.current.from,
+          to: sq,
+          color: rightDragRef.current.color,
+        });
+      }
+      return;
+    }
+
+    if (dragging && boardRef.current) {
+      const rect = boardRef.current.getBoundingClientRect();
+      const nx = e.clientX - rect.left;
+      const ny = e.clientY - rect.top;
+      setDragging((prev) =>
+        prev
+          ? {
+              ...prev,
+              x: nx,
+              y: ny,
+              moved: prev.moved || Math.hypot(nx - prev.x, ny - prev.y) > 4,
+            }
+          : null
+      );
+    }
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button === 2 && rightDragRef.current) {
+      const sq = pointToSquare(e.clientX, e.clientY) ?? rightDragRef.current.from;
+      const { from, color, lockImmediately } = rightDragRef.current;
+      rightDragRef.current = null;
+      setDraftArrow(null);
+
+      if (from === sq) {
+        // Quick right-click cancels premove queue immediately if any are queued
+        if (premoveQueue.length > 0) {
+          onClearPremoves();
+          return;
+        }
+        onRightSquareClick(sq, color);
+      } else {
+        onDrawArrow(from, sq, color, lockImmediately);
+      }
+      return;
+    }
+
+    if (dragging) {
+      const targetSq = pointToSquare(e.clientX, e.clientY);
+      const fromSq = dragging.from;
+      const didDrag = dragging.moved;
+      setDragging(null);
+
+      if (targetSq && targetSq !== fromSq && didDrag) {
+        attemptMoveOrPremove(fromSq, targetSq);
+      }
+    }
+  };
+
+  const renderCoordLabels = (sq: string, row: number, col: number) => {
+    const fileChar = sq[0];
+    const rankChar = sq[1];
+    let topLeft: string | null = null;
+    let bottomRight: string | null = null;
+
+    if (orientation === 'side') {
+      if (col === 0) topLeft = fileChar;
+      if (row === 7) bottomRight = rankChar;
+    } else {
+      if (col === 0) topLeft = rankChar;
+      if (row === 7) bottomRight = fileChar;
+    }
+
+    return (
+      <>
+        {topLeft && <span className="coord-label coord-tl">{topLeft}</span>}
+        {bottomRight && <span className="coord-label coord-br">{bottomRight}</span>}
+      </>
+    );
+  };
+
+  const promoPos = pendingPromo ? squareToGridPos(pendingPromo.to, orientation) : null;
+
+  return (
+    <div
+      ref={boardRef}
+      className="chess-board-root"
+      onContextMenu={(e) => e.preventDefault()}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+    >
+      {/* 64 Squares Grid */}
+      <div className="chess-grid">
+        {orderedSquares.map((sq, idx) => {
+          const row = Math.floor(idx / 8);
+          const col = idx % 8;
+          const light = isLightSquare(sq);
+          const isLast = lastMove && (lastMove.from === sq || lastMove.to === sq);
+          const isSelected = selectedSquare === sq;
+          const isCheck = kingInCheckSq === sq;
+
+          return (
+            <div
+              key={sq}
+              data-square={sq}
+              className={`chess-square ${light ? 'sq-light' : 'sq-dark'} ${
+                isLast ? 'sq-last-move' : ''
+              } ${isSelected ? 'sq-selected' : ''} ${isCheck ? 'sq-in-check' : ''}`}
+            >
+              {renderCoordLabels(sq, row, col)}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Premove Highlights */}
+      <PremoveLayer orientation={orientation} premoveQueue={premoveQueue} />
+
+      {/* Square Markers (Red/Blue/Green + Locked) */}
+      <MarkersLayer orientation={orientation} markers={annotations.markers} />
+
+      {/* Legal Move / Premove Target Guides */}
+      <LegalMovesLayer
+        orientation={orientation}
+        legalTargets={legalTargets}
+        premoveTargets={premoveTargets}
+      />
+
+      {/* Pieces Layer (always upright 0° in all orientations!) */}
+      <div className="board-layer pointer-events-none">
+        {pieces.map((p) => {
+          const pos = squareToGridPos(p.square, orientation);
+          const isBeingDragged = dragging?.from === p.square && dragging.moved;
+          return (
+            <div
+              key={`${p.square}-${p.color}-${p.type}`}
+              className={`board-piece-wrap ${isBeingDragged ? 'is-dragging-origin' : ''}`}
+              style={{
+                left: `${pos.col * 12.5}%`,
+                top: `${pos.row * 12.5}%`,
+              }}
+            >
+              <ChessPieceSvg
+                type={p.type}
+                color={p.color}
+                style={pieceStyle}
+                className="piece-svg"
+              />
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Dragging Floating Piece */}
+      {dragging && dragging.moved && (
+        <div
+          className="dragging-piece-ghost"
+          style={{ left: dragging.x, top: dragging.y }}
+        >
+          <ChessPieceSvg
+            type={dragging.piece.type}
+            color={dragging.piece.color}
+            style={pieceStyle}
+            className="piece-svg"
+          />
+        </div>
+      )}
+
+      {/* Numbered Chess.com-style Arrows (Straight + 90° Knight L) */}
+      <ArrowsLayer
+        orientation={orientation}
+        arrows={annotations.arrows}
+        pendingLockArrowId={annotations.pendingLockArrowId}
+        draftArrow={draftArrow}
+        onToggleArrowLock={onToggleArrowLock}
+      />
+
+      {/* Promotion Picker Overlay */}
+      {pendingPromo && promoPos && mySeat && (
+        <div
+          className="promo-backdrop"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            setPendingPromo(null);
+          }}
+        >
+          <div
+            className="promo-picker"
+            style={{
+              left: `${Math.min(75, Math.max(0, promoPos.col * 12.5))}%`,
+              top: promoPos.row < 4 ? `${promoPos.row * 12.5}%` : undefined,
+              bottom: promoPos.row >= 4 ? `${(7 - promoPos.row) * 12.5}%` : undefined,
+            }}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            {PROMO_OPTIONS.map((pieceType) => (
+              <button
+                key={pieceType}
+                type="button"
+                className="promo-btn"
+                onClick={() => {
+                  if (pendingPromo.isPremove) {
+                    onEnqueuePremove({
+                      from: pendingPromo.from,
+                      to: pendingPromo.to,
+                      promotion: pieceType,
+                    });
+                  } else {
+                    onPlayMove(pendingPromo.from, pendingPromo.to, pieceType);
+                  }
+                  setPendingPromo(null);
+                  setSelectedSquare(null);
+                }}
+              >
+                <ChessPieceSvg
+                  type={pieceType}
+                  color={mySeat}
+                  style={pieceStyle}
+                  className="piece-svg"
+                />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

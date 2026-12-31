@@ -1,0 +1,201 @@
+export type Color = 'w' | 'b';
+export type PieceSymbol = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
+export type BoardOrientation = 'white' | 'black' | 'side';
+export type AnnotationColor = 'red' | 'blue' | 'green';
+
+export type GameModeId = 'classic' | 'all-queens' | 'all-pawns' | 'knights-chaos' | 'custom';
+
+export interface GameModePreset {
+  id: Exclude<GameModeId, 'custom'>;
+  name: string;
+  shortLabel: string;
+  description: string;
+  fen: string;
+}
+
+export interface TimeControlConfig {
+  /** Initial time per player in milliseconds (ignored if unlimited = true) */
+  initialMs: number;
+  /** Increment added after each move in milliseconds */
+  incrementMs: number;
+  /** Play without clock */
+  unlimited: boolean;
+}
+
+export interface ClockState {
+  whiteMs: number;
+  blackMs: number;
+  /** Timestamp (ms) when the active player's clock started ticking */
+  turnStartedAt: number | null;
+  running: boolean;
+}
+
+export interface PieceOnSquare {
+  square: string;
+  type: PieceSymbol;
+  color: Color;
+}
+
+export interface MoveRecord {
+  ply: number;
+  from: string;
+  to: string;
+  san: string;
+  color: Color;
+  piece: PieceSymbol;
+  captured?: PieceSymbol;
+  promotion?: PieceSymbol;
+  fenAfter: string;
+  timestamp: number;
+}
+
+export interface SeatRecord {
+  clientId: string;
+  name: string;
+  tokenHash: string;
+  ready: boolean;
+  connected: boolean;
+}
+
+export interface PublicSeat {
+  clientId: string;
+  name: string;
+  ready: boolean;
+  connected: boolean;
+}
+
+export interface SpectatorRecord {
+  clientId: string;
+  name: string;
+  cheeringFor: Color | null;
+}
+
+export interface BetEntry {
+  clientId: string;
+  name: string;
+  side: Color;
+  amount: number;
+}
+
+export interface BetSettlement {
+  clientId: string;
+  side: Color;
+  staked: number;
+  payout: number;
+  net: number;
+}
+
+export type GameStatus = 'lobby' | 'playing' | 'finished';
+
+export type GameEndReason =
+  | 'checkmate'
+  | 'timeout'
+  | 'resign'
+  | 'stalemate'
+  | 'threefold'
+  | 'insufficient'
+  | 'fifty-move'
+  | 'draw-agreement';
+
+export interface GameResult {
+  winner: Color | 'draw';
+  reason: GameEndReason;
+  finishedAt: number;
+}
+
+export interface RoomConfig {
+  timeControl: TimeControlConfig;
+  modeId: GameModeId;
+  startFen: string;
+}
+
+export interface HeadToHeadSummary {
+  whiteName: string;
+  blackName: string;
+  whiteWins: number;
+  blackWins: number;
+  draws: number;
+}
+
+export interface RoomState {
+  roomId: string;
+  roomName: string;
+  status: GameStatus;
+  config: RoomConfig;
+  seats: {
+    w: SeatRecord | null;
+    b: SeatRecord | null;
+  };
+  spectators: Record<string, SpectatorRecord>;
+  fen: string;
+  turn: Color;
+  moves: MoveRecord[];
+  clock: ClockState;
+  drawOfferBy: Color | null;
+  rematchVotes: {
+    w: boolean;
+    b: boolean;
+  };
+  bets: Record<string, BetEntry>;
+  lastSettlements: BetSettlement[];
+  result: GameResult | null;
+  createdAt: number;
+}
+
+export interface PublicRoomState {
+  roomId: string;
+  roomName: string;
+  status: GameStatus;
+  config: RoomConfig;
+  seats: {
+    w: PublicSeat | null;
+    b: PublicSeat | null;
+  };
+  spectators: SpectatorRecord[];
+  fen: string;
+  turn: Color;
+  moves: MoveRecord[];
+  clock: ClockState;
+  drawOfferBy: Color | null;
+  rematchVotes: {
+    w: boolean;
+    b: boolean;
+  };
+  bets: BetEntry[];
+  lastSettlements: BetSettlement[];
+  result: GameResult | null;
+  serverNow: number;
+}
+
+export interface EmoteEvent {
+  id: string;
+  fromClientId: string;
+  fromName: string;
+  fromRole: Color | 'spectator';
+  emoji: string;
+  text?: string;
+  soundKind?: 'laugh' | 'shock' | 'crown' | 'cry' | 'fire' | 'pop';
+  timestamp: number;
+}
+
+export interface SquareMarker {
+  square: string;
+  color: AnnotationColor;
+  locked: boolean;
+}
+
+export interface BoardArrow {
+  id: string;
+  from: string;
+  to: string;
+  color: AnnotationColor;
+  locked: boolean;
+  /** 1-based visual order so the player remembers calculation sequence */
+  order: number;
+}
+
+export interface PremoveItem {
+  from: string;
+  to: string;
+  promotion?: Exclude<PieceSymbol, 'p' | 'k'>;
+}

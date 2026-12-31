@@ -1,0 +1,557 @@
+import { getTurnFromFen, tryApplyMove } from './chessEngine.js';
+import { CLASSIC_FEN, getModePreset, validateCustomFen } from './modes.js';
+import {
+  computeRemainingMs,
+  createInitialClock,
+  DEFAULT_TIME_CONTROL,
+  sanitizeTimeControl,
+} from './timeControl.js';
+import type {
+  BetSettlement,
+  Color,
+  GameEndReason,
+  GameModeId,
+  PieceSymbol,
+  PublicRoomState,
+  RoomState,
+  TimeControlConfig,
+} from './types.js';
+
+export const MAX_BET_OPEN_PLY = 4; // Apostas abertas até o fim do 2º lance completo (4 plies)
+export const MIN_BET_AMOUNT = 10;
+export const MAX_BET_AMOUNT = 100_000;
+
+export function createRoomState(roomId: string, roomName: string, nowMs: number): RoomState {
+  const cleanName = roomName.trim().slice(0, 48) || 'Mesa EleitoChess';
+  return {
+    roomId,
+    roomName: cleanName,
+    status: 'lobby',
+    config: {
+      timeControl: { ...DEFAULT_TIME_CONTROL },
+      modeId: 'classic',
+      startFen: CLASSIC_FEN,
+    },
+    seats: { w: null, b: null },
+    spectators: {},
+    fen: CLASSIC_FEN,
+    turn: 'w',
+    moves: [],
+    clock: createInitialClock(DEFAULT_TIME_CONTROL),
+    drawOfferBy: null,
+    rematchVotes: { w: false, b: false },
+    bets: {},
+    lastSettlements: [],
+    result: null,
+    createdAt: nowMs,
+  };
+}
+
+export function toPublicRoomState(state: RoomState, nowMs: number): PublicRoomState {
+  return {
+    roomId: state.roomId,
+    roomName: state.roomName,
+    status: state.status,
+    config: state.config,
+    seats: {
+      w: state.seats.w
+        ? {
+            clientId: state.seats.w.clientId,
+            name: state.seats.w.name,
+            ready: state.seats.w.ready,
+            connected: state.seats.w.connected,
+          }
+        : null,
+      b: state.seats.b
+        ? {
+            clientId: state.seats.b.clientId,
+            name: state.seats.b.name,
+            ready: state.seats.b.ready,
+            connected: state.seats.b.connected,
+          }
+        : null,
+    },
+    spectators: Object.values(state.spectators),
+    fen: state.fen,
+    turn: state.turn,
+    moves: state.moves,
+    clock: state.clock,
+    drawOfferBy: state.drawOfferBy,
+    rematchVotes: state.rematchVotes,
+    bets: Object.values(state.bets),
+    lastSettlements: state.lastSettlements,
+    result: state.result,
+    serverNow: nowMs,
+  };
+}
+
+export function getClientSeat(state: RoomState, clientId: string): Color | null {
+  if (state.seats.w?.clientId === clientId) return 'w';
+  if (state.seats.b?.clientId === clientId) return 'b';
+  return null;
+}
+
+export function addOrReconnectClient(
+  state: RoomState,
+  clientId: string,
+  name: string,
+  tokenHash: string
+): { seat: Color | null } {
+  const cleanName = name.trim().slice(0, 24) || 'Jogador';
+
+  // Reclaim seat if same tokenHash reconnects after F5
+  for (const color of ['w', 'b'] as const) {
+    const seat = state.seats[color];
+    if (seat && tokenHash && seat.tokenHash === tokenHash) {
+      seat.clientId = clientId;
+      seat.name = cleanName;
+      seat.connected = true;
+      delete state.spectators[clientId];
+      return { seat: color };
+    }
+  }
+
+  // Otherwise enter as spectator (anti-error: never sits automatically!)
+  state.spectators[clientId] = {
+    clientId,
+    name: cleanName,
+    cheeringFor: null,
+  };
+  return { seat: null };
+}
+
+export function disconnectClient(state: RoomState, clientId: string): void {
+  const seatColor = getClientSeat(state, clientId);
+  if (seatColor) {
+    const seat = state.seats[seatColor]!;
+    if (state.status === 'playing') {
+      // Keep seat reserved during an active game so they can reconnect
+      seat.connected = false;
+    } else {
+      // Free the chair in lobby/finished
+      state.seats[seatColor] = null;
+      state.rematchVotes[seatColor] = false;
+    }
+    return;
+  }
+  delete state.spectators[clientId];
+}
+
+export function sitOnChair(
+  state: RoomState,
+  clientId: string,
+  name: string,
+  tokenHash: string,
+  color: Color
+): { ok: boolean; error?: string } {
+  if (state.status === 'playing') {
+    return { ok: false, error: 'Não é possível trocar de cadeira com a partida em andamento.' };
+  }
+  const currentSeat = getClientSeat(state, clientId);
+  if (currentSeat === color) {
+    return { ok: true };
+  }
+  if (state.seats[color] !== null) {
+    return { ok: false, error: 'Essa cadeira já está ocupada.' };
+  }
+
+  // Leave previous chair if switching sides
+  if (currentSeat) {
+    state.seats[currentSeat] = null;
+  }
+  delete state.spectators[clientId];
+  // Remove any spectator bet made by this client if they decide to play!
+  delete state.bets[clientId];
+
+  state.seats[color] = {
+    clientId,
+    name: name.trim().slice(0, 24) || 'Jogador',
+    tokenHash,
+    ready: false,
+    connected: true,
+  };
+
+  if (state.status === 'finished') {
+    resetToLobby(state);
+  }
+
+  return { ok: true };
+}
+
+export function standFromChair(state: RoomState, clientId: string): { ok: boolean; error?: string } {
+  if (state.status === 'playing') {
+    return { ok: false, error: 'Abandone a partida antes de levantar da cadeira.' };
+  }
+  const seatColor = getClientSeat(state, clientId);
+  if (!seatColor) return { ok: true };
+
+  const seat = state.seats[seatColor]!;
+  state.seats[seatColor] = null;
+  state.rematchVotes = { w: false, b: false };
+  state.spectators[clientId] = {
+    clientId,
+    name: seat.name,
+    cheeringFor: null,
+  };
+  return { ok: true };
+}
+
+export function updateRoomConfig(
+  state: RoomState,
+  clientId: string,
+  patch: {
+    timeControl?: Partial<TimeControlConfig>;
+    modeId?: GameModeId;
+    customFen?: string;
+  }
+): { ok: boolean; error?: string } {
+  if (state.status === 'playing') {
+    return { ok: false, error: 'Não dá para mudar o modo ou relógio durante a partida.' };
+  }
+  // Only seated players (or anyone if both chairs are empty) can adjust config
+  const hasAnySeated = Boolean(state.seats.w || state.seats.b);
+  if (hasAnySeated && !getClientSeat(state, clientId)) {
+    return { ok: false, error: 'Apenas quem está sentado na mesa pode alterar as regras.' };
+  }
+
+  if (patch.timeControl) {
+    state.config.timeControl = sanitizeTimeControl(patch.timeControl);
+  }
+
+  if (patch.modeId) {
+    if (patch.modeId === 'custom') {
+      const check = validateCustomFen(patch.customFen ?? '');
+      if (!check.valid || !check.normalizedFen) {
+        return { ok: false, error: check.error || 'FEN customizada inválida.' };
+      }
+      state.config.modeId = 'custom';
+      state.config.startFen = check.normalizedFen;
+    } else {
+      const preset = getModePreset(patch.modeId);
+      state.config.modeId = preset.id;
+      state.config.startFen = preset.fen;
+    }
+  }
+
+  // Anti-error safety: changing rules ALWAYS un-readies both players so nobody starts by surprise!
+  if (state.seats.w) state.seats.w.ready = false;
+  if (state.seats.b) state.seats.b.ready = false;
+  resetToLobby(state);
+
+  return { ok: true };
+}
+
+export function setSeatReady(
+  state: RoomState,
+  clientId: string,
+  ready: boolean,
+  nowMs: number
+): { ok: boolean; started: boolean; error?: string } {
+  if (state.status === 'playing') {
+    return { ok: false, started: false, error: 'A partida já começou.' };
+  }
+  const color = getClientSeat(state, clientId);
+  if (!color) {
+    return { ok: false, started: false, error: 'Sente em uma cadeira primeiro.' };
+  }
+  if (state.status === 'finished') {
+    resetToLobby(state);
+  }
+
+  state.seats[color]!.ready = ready;
+
+  if (state.seats.w?.ready && state.seats.b?.ready) {
+    startMatch(state, nowMs);
+    return { ok: true, started: true };
+  }
+
+  return { ok: true, started: false };
+}
+
+function resetToLobby(state: RoomState): void {
+  state.status = 'lobby';
+  state.fen = state.config.startFen;
+  state.turn = getTurnFromFen(state.config.startFen);
+  state.moves = [];
+  state.clock = createInitialClock(state.config.timeControl);
+  state.drawOfferBy = null;
+  state.rematchVotes = { w: false, b: false };
+  state.result = null;
+}
+
+function startMatch(state: RoomState, nowMs: number): void {
+  state.status = 'playing';
+  state.fen = state.config.startFen;
+  state.turn = getTurnFromFen(state.config.startFen);
+  state.moves = [];
+  state.drawOfferBy = null;
+  state.rematchVotes = { w: false, b: false };
+  state.result = null;
+  state.lastSettlements = [];
+  state.clock = createInitialClock(state.config.timeControl);
+  if (!state.config.timeControl.unlimited) {
+    state.clock.running = true;
+    state.clock.turnStartedAt = nowMs;
+  }
+}
+
+function settleBets(state: RoomState, winner: Color | 'draw'): BetSettlement[] {
+  const entries = Object.values(state.bets);
+  if (entries.length === 0) return [];
+
+  if (winner === 'draw') {
+    // Refund everyone on draw
+    return entries.map((b) => ({
+      clientId: b.clientId,
+      side: b.side,
+      staked: b.amount,
+      payout: b.amount,
+      net: 0,
+    }));
+  }
+
+  const totalPool = entries.reduce((sum, b) => sum + b.amount, 0);
+  const winningPool = entries
+    .filter((b) => b.side === winner)
+    .reduce((sum, b) => sum + b.amount, 0);
+
+  return entries.map((b) => {
+    if (b.side !== winner) {
+      return {
+        clientId: b.clientId,
+        side: b.side,
+        staked: b.amount,
+        payout: 0,
+        net: -b.amount,
+      };
+    }
+    // If nobody bet on the losing side, reward a 1.5x house bonus so cheering/betting is always fun!
+    const payout =
+      winningPool === totalPool
+        ? Math.round(b.amount * 1.5)
+        : Math.round((b.amount / winningPool) * totalPool);
+    return {
+      clientId: b.clientId,
+      side: b.side,
+      staked: b.amount,
+      payout,
+      net: payout - b.amount,
+    };
+  });
+}
+
+function finishMatch(
+  state: RoomState,
+  winner: Color | 'draw',
+  reason: GameEndReason,
+  nowMs: number
+): void {
+  state.status = 'finished';
+  state.clock.running = false;
+  state.clock.turnStartedAt = null;
+  state.drawOfferBy = null;
+  if (state.seats.w) state.seats.w.ready = false;
+  if (state.seats.b) state.seats.b.ready = false;
+  state.result = { winner, reason, finishedAt: nowMs };
+  state.lastSettlements = settleBets(state, winner);
+  state.bets = {};
+}
+
+export function checkClockTimeout(state: RoomState, nowMs: number): boolean {
+  if (state.status !== 'playing' || state.config.timeControl.unlimited || !state.clock.running) {
+    return false;
+  }
+  const rem = computeRemainingMs(state.clock, state.turn, nowMs);
+  if (state.turn === 'w' && rem.whiteMs <= 0) {
+    state.clock.whiteMs = 0;
+    finishMatch(state, 'b', 'timeout', nowMs);
+    return true;
+  }
+  if (state.turn === 'b' && rem.blackMs <= 0) {
+    state.clock.blackMs = 0;
+    finishMatch(state, 'w', 'timeout', nowMs);
+    return true;
+  }
+  return false;
+}
+
+export function applyPlayerMove(
+  state: RoomState,
+  clientId: string,
+  from: string,
+  to: string,
+  promotion: Exclude<PieceSymbol, 'p' | 'k'> | undefined,
+  nowMs: number
+): { ok: boolean; error?: string; finished?: boolean } {
+  if (state.status !== 'playing') {
+    return { ok: false, error: 'A partida não está em andamento.' };
+  }
+
+  if (checkClockTimeout(state, nowMs)) {
+    return { ok: false, error: 'Tempo esgotado!', finished: true };
+  }
+
+  const seatColor = getClientSeat(state, clientId);
+  if (!seatColor) {
+    return { ok: false, error: 'Espectadores não podem mover peças.' };
+  }
+  if (seatColor !== state.turn) {
+    return { ok: false, error: 'Não é a sua vez.' };
+  }
+
+  const applied = tryApplyMove(state.fen, from, to, promotion);
+  if (!applied) {
+    return { ok: false, error: 'Lance ilegal.' };
+  }
+
+  // Update clock: deduct elapsed time and add increment
+  if (!state.config.timeControl.unlimited) {
+    const rem = computeRemainingMs(state.clock, seatColor, nowMs);
+    state.clock.whiteMs = rem.whiteMs;
+    state.clock.blackMs = rem.blackMs;
+    if (seatColor === 'w') {
+      state.clock.whiteMs += state.config.timeControl.incrementMs;
+    } else {
+      state.clock.blackMs += state.config.timeControl.incrementMs;
+    }
+    state.clock.turnStartedAt = nowMs;
+  }
+
+  state.fen = applied.fenAfter;
+  state.turn = getTurnFromFen(applied.fenAfter);
+  state.drawOfferBy = null;
+
+  state.moves.push({
+    ply: state.moves.length + 1,
+    from: applied.from,
+    to: applied.to,
+    san: applied.san,
+    color: applied.color,
+    piece: applied.piece,
+    captured: applied.captured,
+    promotion: applied.promotion,
+    fenAfter: applied.fenAfter,
+    timestamp: nowMs,
+  });
+
+  if (applied.gameEnd) {
+    finishMatch(state, applied.gameEnd.winner, applied.gameEnd.reason, nowMs);
+    return { ok: true, finished: true };
+  }
+
+  return { ok: true, finished: false };
+}
+
+export function resignMatch(
+  state: RoomState,
+  clientId: string,
+  nowMs: number
+): { ok: boolean; error?: string } {
+  if (state.status !== 'playing') {
+    return { ok: false, error: 'Nenhuma partida em andamento.' };
+  }
+  const seatColor = getClientSeat(state, clientId);
+  if (!seatColor) {
+    return { ok: false, error: 'Apenas jogadores podem desistir.' };
+  }
+  const winner: Color = seatColor === 'w' ? 'b' : 'w';
+  finishMatch(state, winner, 'resign', nowMs);
+  return { ok: true };
+}
+
+export function offerOrAcceptDraw(
+  state: RoomState,
+  clientId: string,
+  nowMs: number
+): { ok: boolean; accepted: boolean; error?: string } {
+  if (state.status !== 'playing') {
+    return { ok: false, accepted: false, error: 'Nenhuma partida em andamento.' };
+  }
+  const seatColor = getClientSeat(state, clientId);
+  if (!seatColor) {
+    return { ok: false, accepted: false, error: 'Apenas jogadores podem propor empate.' };
+  }
+  if (state.drawOfferBy && state.drawOfferBy !== seatColor) {
+    finishMatch(state, 'draw', 'draw-agreement', nowMs);
+    return { ok: true, accepted: true };
+  }
+  state.drawOfferBy = seatColor;
+  return { ok: true, accepted: false };
+}
+
+export function requestRematch(
+  state: RoomState,
+  clientId: string,
+  swapSides: boolean,
+  nowMs: number
+): { ok: boolean; started: boolean; error?: string } {
+  if (state.status !== 'finished') {
+    return { ok: false, started: false, error: 'A partida ainda não acabou.' };
+  }
+  const seatColor = getClientSeat(state, clientId);
+  if (!seatColor) {
+    return { ok: false, started: false, error: 'Apenas jogadores podem pedir revanche.' };
+  }
+  if (!state.seats.w || !state.seats.b) {
+    return { ok: false, started: false, error: 'Falta o outro jogador sentado.' };
+  }
+
+  state.rematchVotes[seatColor] = true;
+
+  if (state.rematchVotes.w && state.rematchVotes.b) {
+    if (swapSides) {
+      const prevW = state.seats.w;
+      state.seats.w = state.seats.b;
+      state.seats.b = prevW;
+    }
+    startMatch(state, nowMs);
+    return { ok: true, started: true };
+  }
+
+  return { ok: true, started: false };
+}
+
+export function placeSpectatorBet(
+  state: RoomState,
+  clientId: string,
+  side: Color,
+  rawAmount: number
+): { ok: boolean; error?: string } {
+  if (getClientSeat(state, clientId)) {
+    return { ok: false, error: 'Jogadores na mesa não podem apostar na própria partida.' };
+  }
+  const spectator = state.spectators[clientId];
+  if (!spectator) {
+    return { ok: false, error: 'Espectador não encontrado.' };
+  }
+  if (state.status === 'finished') {
+    return { ok: false, error: 'A partida já terminou.' };
+  }
+  if (state.status === 'playing' && state.moves.length >= MAX_BET_OPEN_PLY) {
+    return { ok: false, error: 'Apostas encerradas após o 2º lance!' };
+  }
+  const amount = Math.round(rawAmount);
+  if (!Number.isFinite(amount) || amount < MIN_BET_AMOUNT || amount > MAX_BET_AMOUNT) {
+    return { ok: false, error: `Aposta deve ficar entre ${MIN_BET_AMOUNT} e ${MAX_BET_AMOUNT} moedas.` };
+  }
+
+  state.bets[clientId] = {
+    clientId,
+    name: spectator.name,
+    side,
+    amount,
+  };
+  spectator.cheeringFor = side;
+  return { ok: true };
+}
+
+export function setSpectatorCheer(
+  state: RoomState,
+  clientId: string,
+  side: Color | null
+): { ok: boolean } {
+  const spectator = state.spectators[clientId];
+  if (!spectator) return { ok: false };
+  spectator.cheeringFor = side;
+  return { ok: true };
+}
