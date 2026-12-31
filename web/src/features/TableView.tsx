@@ -55,6 +55,8 @@ interface TableViewProps {
   onOpenHistory: (matchId?: string) => void;
 }
 
+type LayerTab = 'match' | 'emotes' | 'crowd' | 'tools';
+
 const END_REASON_PT: Record<GameEndReason, string> = {
   checkmate: 'Xeque-mate',
   timeout: 'Tempo esgotado',
@@ -96,6 +98,11 @@ export const TableView: React.FC<TableViewProps> = ({
     }
   }, [mySeat]);
 
+  // Layered UI state: Desktop uses 1 active tab; Mobile uses on-demand Bottom Sheet!
+  const [desktopTab, setDesktopTab] = useState<LayerTab>('match');
+  const [mobileSheet, setMobileSheet] = useState<LayerTab | null>(null);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+
   const [annotations, setAnnotations] = useState<AnnotationsState>(() => createEmptyAnnotations());
   const [annotationColor, setAnnotationColor] = useState<AnnotationColor>('red');
   const [premoveQueue, setPremoveQueue] = useState<PremoveItem[]>([]);
@@ -113,12 +120,11 @@ export const TableView: React.FC<TableViewProps> = ({
     setToast(msg);
     window.setTimeout(() => {
       setToast((cur) => (cur === msg ? null : cur));
-    }, 3200);
+    }, 3000);
   }, []);
 
-  // Keyboard arrow scrubbing for live move history
+  // Keyboard shortcuts: ←/→ move history scrub, F flip, Esc close sheets/cancel premoves
   useEffect(() => {
-    if (!roomState || roomState.moves.length === 0) return;
     const onKey = (e: KeyboardEvent) => {
       if (
         document.activeElement instanceof HTMLInputElement ||
@@ -126,6 +132,12 @@ export const TableView: React.FC<TableViewProps> = ({
       ) {
         return;
       }
+      if (e.key === 'Escape') {
+        setMobileSheet(null);
+        setShowMoreMenu(false);
+        return;
+      }
+      if (!roomState || roomState.moves.length === 0) return;
       const total = roomState.moves.length;
       if (e.key === 'ArrowLeft') {
         setReviewPly((cur) => Math.max(0, (cur ?? total) - 1));
@@ -169,6 +181,7 @@ export const TableView: React.FC<TableViewProps> = ({
       setPremoveQueue([]);
       setReviewPly(null);
       setConfirmResign(false);
+      setMobileSheet(null); // Auto-clear sheet on mobile so full board is ready!
     } else if (roomState.status === 'finished' && prevStatusRef.current === 'playing') {
       playChessSfx('end');
       setPremoveQueue([]);
@@ -228,7 +241,6 @@ export const TableView: React.FC<TableViewProps> = ({
     if (settledFinishRef.current === finishedAt) return;
     settledFinishRef.current = finishedAt;
 
-    // 1. Save visible match history locally!
     saveMatchToHistory({
       id: `${roomState.roomId}-${finishedAt}`,
       roomId: roomState.roomId,
@@ -245,7 +257,6 @@ export const TableView: React.FC<TableViewProps> = ({
       moves: roomState.moves,
     });
 
-    // 2. Update local H2H stats
     if (mySeat) {
       const oppSeat = mySeat === 'w' ? roomState.seats.b : roomState.seats.w;
       if (oppSeat) {
@@ -260,7 +271,6 @@ export const TableView: React.FC<TableViewProps> = ({
       }
     }
 
-    // 3. Credit spectator bet settlement
     if (clientId) {
       const mine = roomState.lastSettlements.find((s) => s.clientId === clientId);
       if (mine) {
@@ -268,9 +278,9 @@ export const TableView: React.FC<TableViewProps> = ({
         setWalletCoins(nextBal);
         myActiveStakeRef.current = 0;
         if (mine.net > 0) {
-          showToast(`🎉 Bolão ganho! +${mine.net} moedas (recebeu ${mine.payout})!`);
+          showToast(`🎉 Bolão ganho! +${mine.net} moedas!`);
         } else if (mine.net === 0) {
-          showToast(`🤝 Empate! Suas ${mine.staked} moedas foram devolvidas.`);
+          showToast(`🤝 Empate! ${mine.staked} moedas devolvidas.`);
         } else {
           showToast(`💀 Aposta perdida (-${mine.staked} moedas).`);
         }
@@ -373,7 +383,7 @@ export const TableView: React.FC<TableViewProps> = ({
       if (attempt.locked) {
         locked = true;
         playChessSfx('lock');
-        showToast('🔒 Seta travada! Fica fixa entre os lances.');
+        showToast('🔒 Seta travada!');
         return attempt.state;
       }
       return clearTemporaryAnnotations(prev);
@@ -402,7 +412,7 @@ export const TableView: React.FC<TableViewProps> = ({
   const handleClaimCapivaraAid = () => {
     const nextBal = setWalletBalance(walletCoins + CAPIVARA_AID_COINS);
     setWalletCoins(nextBal);
-    showToast(`🦫 Auxílio Capivara recebido: +${CAPIVARA_AID_COINS} moedas!`);
+    showToast(`🦫 Auxílio Capivara: +${CAPIVARA_AID_COINS} moedas!`);
   };
 
   const handleCopyCode = async () => {
@@ -419,7 +429,7 @@ export const TableView: React.FC<TableViewProps> = ({
     const url = `${window.location.origin}/m/${roomId}`;
     try {
       await navigator.clipboard.writeText(url);
-      showToast('📋 Link da mesa copiado!');
+      showToast('📋 Link copiado!');
     } catch {
       showToast(`Link: ${url}`);
     }
@@ -431,7 +441,14 @@ export const TableView: React.FC<TableViewProps> = ({
     setSfxMuted(next);
   };
 
-  // Determine active board FEN (either scrubbing history or live optimistic FEN)
+  const cycleOrientation = () => {
+    if (mySeat) {
+      setOrientation((o) => togglePlayerFlip(o));
+      return;
+    }
+    setOrientation((o) => (o === 'side' ? 'white' : o === 'white' ? 'black' : 'side'));
+  };
+
   const isReviewing = reviewPly !== null && roomState && reviewPly < roomState.moves.length;
   const boardFen = useMemo(() => {
     if (!roomState) return null;
@@ -459,7 +476,11 @@ export const TableView: React.FC<TableViewProps> = ({
 
   const movePairs = useMemo(() => {
     if (!roomState) return [];
-    const pairs: Array<{ num: number; w?: { san: string; ply: number }; b?: { san: string; ply: number } }> = [];
+    const pairs: Array<{
+      num: number;
+      w?: { san: string; ply: number };
+      b?: { san: string; ply: number };
+    }> = [];
     for (let i = 0; i < roomState.moves.length; i += 2) {
       pairs.push({
         num: Math.floor(i / 2) + 1,
@@ -470,7 +491,6 @@ export const TableView: React.FC<TableViewProps> = ({
     return pairs;
   }, [roomState]);
 
-  // Password gate for protected rooms
   if (room.authPrompt) {
     return (
       <div className="loading-screen">
@@ -483,7 +503,7 @@ export const TableView: React.FC<TableViewProps> = ({
             setPasswordInput('');
           }}
         >
-          <EleitoLogo size={42} subtitle={`Mesa #${formatRoomCodeDisplay(room.authPrompt.roomId)}`} />
+          <EleitoLogo size={40} subtitle={`Mesa #${formatRoomCodeDisplay(room.authPrompt.roomId)}`} />
           <div>
             <h2 style={{ margin: '0 0 6px' }}>🔒 {room.authPrompt.roomName}</h2>
             <p className="muted-text text-sm" style={{ margin: 0 }}>
@@ -507,7 +527,7 @@ export const TableView: React.FC<TableViewProps> = ({
               Voltar
             </button>
             <button type="submit" className="btn btn-primary flex-1">
-              Desbloquear
+              Entrar
             </button>
           </div>
         </form>
@@ -519,19 +539,29 @@ export const TableView: React.FC<TableViewProps> = ({
     return (
       <div className="loading-screen">
         <div className="panel-card stack-sm text-center name-gate-card">
-          <EleitoLogo size={44} showText={false} />
-          <h2>Conectando à mesa #{formatRoomCodeDisplay(roomId)}...</h2>
-          <p className="muted-text">
-            {room.reconnecting ? 'Tentando reconectar ao servidor...' : 'Preparando o tabuleiro...'}
+          <EleitoLogo size={42} showText={false} />
+          <h2>Conectando #{formatRoomCodeDisplay(roomId)}...</h2>
+          <p className="muted-text text-sm">
+            {room.reconnecting ? 'Reconectando...' : 'Preparando tabuleiro...'}
           </p>
           {room.lastError && <p className="error-text">{room.lastError}</p>}
-          <button type="button" className="btn btn-ghost" onClick={onGoHome}>
-            Voltar ao início
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onGoHome}>
+            Voltar
           </button>
         </div>
       </div>
     );
   }
+
+  const displayCode = formatRoomCodeDisplay(roomState.roomId);
+  const modeLabel =
+    roomState.config.modeId === 'custom'
+      ? 'FEN'
+      : getModePreset(roomState.config.modeId).shortLabel;
+  const mySeatObj = mySeat ? roomState.seats[mySeat] : null;
+  const canEditConfig =
+    roomState.status !== 'playing' &&
+    (mySeat !== null || (!roomState.seats.w && !roomState.seats.b));
 
   const renderPlayerCard = (color: Color, compact = false) => {
     const seat = roomState.seats[color];
@@ -551,30 +581,29 @@ export const TableView: React.FC<TableViewProps> = ({
     return (
       <div className={`player-bar ${isTurn ? 'is-active-turn' : ''} ${compact ? 'is-side-card' : ''}`}>
         <div className="player-bar-left">
-          <span className={`color-badge ${color === 'w' ? 'badge-white' : 'badge-black'}`}>
-            {color === 'w' ? '⬜' : '⬛'}
-          </span>
+          <span className={`seat-dot ${color === 'w' ? 'seat-dot-w' : 'seat-dot-b'}`} />
           {seat ? (
             <div className="player-meta">
               <div className="player-name-row">
                 <strong>
-                  {seat.name} {isMine ? '(Você)' : ''}
+                  {seat.name}
+                  {isMine ? ' · Você' : ''}
                 </strong>
-                {!seat.connected && <span className="tag-offline">reconectando...</span>}
+                {!seat.connected && <span className="tag-offline">4G...</span>}
               </div>
               {roomState.status === 'lobby' ? (
                 <small className="muted-text">
-                  {seat.ready ? '✅ Pronto para jogar' : '⏳ Aguardando clicar em Pronto'}
+                  {seat.ready ? '✅ Pronto' : '⏳ Aguardando'}
                 </small>
               ) : (
                 <div className="captured-strip">
-                  {capturedList.slice(0, 12).map((sym, i) => (
+                  {capturedList.slice(0, 10).map((sym, i) => (
                     <ChessPieceSvg
                       key={`${sym}-${i}`}
                       type={sym}
                       color={color === 'w' ? 'b' : 'w'}
                       style={theme.pieceStyle}
-                      className="captured-mini-svg"
+                      className={`captured-mini-svg ${color === 'w' ? 'cap-dark-piece' : 'cap-light-piece'}`}
                     />
                   ))}
                   {adv > 0 && <span className="material-adv">+{adv}</span>}
@@ -583,17 +612,16 @@ export const TableView: React.FC<TableViewProps> = ({
             </div>
           ) : (
             <div className="player-meta">
-              <strong className="muted-text">
-                Cadeira {color === 'w' ? 'Brancas' : 'Pretas'} livre
-              </strong>
-              {roomState.status !== 'playing' && (
+              {roomState.status !== 'playing' ? (
                 <button
                   type="button"
-                  className="btn btn-primary btn-xs mt-xs"
+                  className="btn btn-primary btn-xs"
                   onClick={() => room.sit(color)}
                 >
-                  Sentar nas {color === 'w' ? 'Brancas' : 'Pretas'}
+                  Sentar {color === 'w' ? 'Brancas' : 'Pretas'}
                 </button>
+              ) : (
+                <strong className="muted-text">{color === 'w' ? 'Brancas' : 'Pretas'}</strong>
               )}
             </div>
           )}
@@ -602,7 +630,7 @@ export const TableView: React.FC<TableViewProps> = ({
         <div className="player-bar-right">
           {isMine && roomState.status !== 'playing' && (
             <button type="button" className="btn btn-ghost btn-xs" onClick={room.stand}>
-              Levantar
+              Sair
             </button>
           )}
           <div className={`clock-box ${isTurn ? 'ticking' : ''} ${isLowTime ? 'low-time' : ''}`}>
@@ -613,97 +641,483 @@ export const TableView: React.FC<TableViewProps> = ({
     );
   };
 
+  // Layer 2 content renderer (shared cleanly between Desktop side panel & Mobile bottom sheet!)
+  const renderLayerContent = (active: LayerTab) => {
+    if (active === 'emotes') {
+      return <EmoteBar onSendEmote={room.sendEmote} />;
+    }
+
+    if (active === 'crowd') {
+      return (
+        <SpectatorPanel
+          roomState={roomState}
+          clientId={clientId}
+          mySeat={mySeat}
+          walletCoins={walletCoins}
+          onClaimCapivaraAid={handleClaimCapivaraAid}
+          onPlaceBet={handlePlaceBet}
+          onCheer={room.cheer}
+        />
+      );
+    }
+
+    if (active === 'tools') {
+      return (
+        <div className="panel-card stack-md">
+          <div className="panel-header">
+            <h3>✏️ Visão, Setas & Marcações</h3>
+          </div>
+
+          <div className="stack-xs">
+            <span className="field-label">Orientação do Tabuleiro</span>
+            {mySeat ? (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setOrientation((o) => togglePlayerFlip(o))}
+              >
+                🔄 Girar 180° (100% local)
+              </button>
+            ) : (
+              <div className="segmented segmented-full">
+                <button
+                  type="button"
+                  className={orientation === 'side' ? 'active' : ''}
+                  onClick={() => setOrientation('side')}
+                >
+                  Lateral 90°
+                </button>
+                <button
+                  type="button"
+                  className={orientation === 'white' ? 'active' : ''}
+                  onClick={() => setOrientation('white')}
+                >
+                  Brancas
+                </button>
+                <button
+                  type="button"
+                  className={orientation === 'black' ? 'active' : ''}
+                  onClick={() => setOrientation('black')}
+                >
+                  Pretas
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="stack-xs">
+            <span className="field-label">Cor ativa (botão direito)</span>
+            <div className="row-wrap gap-sm align-center">
+              <div className="color-dots">
+                {COLOR_OPTIONS.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={`color-dot-btn ${annotationColor === c.id ? 'active' : ''}`}
+                    style={{ background: c.varName }}
+                    title={c.label}
+                    onClick={() => setAnnotationColor(c.id)}
+                  />
+                ))}
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs"
+                onClick={() => setAnnotations((prev) => clearTemporaryAnnotations(prev))}
+              >
+                Limpar temp.
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs"
+                onClick={() => setAnnotations(clearAllAnnotations())}
+              >
+                Limpar tudo
+              </button>
+            </div>
+          </div>
+
+          <p className="board-tip muted-text">
+            • <strong>3× botão direito (2s)</strong> trava marcação na casa.
+            <br />• <strong>Clique esquerdo logo após seta</strong> (ou clique no número) trava a
+            seta entre turnos.
+            <br />• Atalhos: <code>Alt</code>=Azul · <code>Shift</code>=Verde.
+          </p>
+        </div>
+      );
+    }
+
+    // Default: 'match' layer (Lobby / Controls / Moves / Finished)
+    return (
+      <div className="panel-card stack-sm">
+        {roomState.status === 'lobby' && (
+          <>
+            <div className="panel-header">
+              <h3>🪑 Preparação</h3>
+              {canEditConfig && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-xs"
+                  onClick={() => setShowConfigModal(true)}
+                >
+                  ⚙️ Tempo & Modo
+                </button>
+              )}
+            </div>
+
+            <p className="muted-text text-sm" style={{ margin: 0 }}>
+              {!roomState.seats.w || !roomState.seats.b
+                ? 'Sente em uma cadeira livre. A partida só inicia quando ambos estiverem prontos.'
+                : 'Ambos sentados! Clique em Pronto para iniciar o relógio.'}
+            </p>
+
+            {mySeat && mySeatObj && (
+              <button
+                type="button"
+                className={`btn btn-lg ${mySeatObj.ready ? 'btn-secondary' : 'btn-primary'}`}
+                onClick={() => room.setReady(!mySeatObj.ready)}
+              >
+                {mySeatObj.ready ? '✅ Pronto! (cancelar)' : '🚀 Estou Pronto!'}
+              </button>
+            )}
+
+            {!mySeat && (
+              <div className="row-wrap gap-xs">
+                {!roomState.seats.w && (
+                  <button
+                    type="button"
+                    className="btn btn-primary flex-1"
+                    onClick={() => room.sit('w')}
+                  >
+                    Sentar Brancas
+                  </button>
+                )}
+                {!roomState.seats.b && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary flex-1"
+                    onClick={() => room.sit('b')}
+                  >
+                    Sentar Pretas
+                  </button>
+                )}
+              </div>
+            )}
+          </>
+        )}
+
+        {roomState.status === 'playing' && (
+          <>
+            <div className="panel-header">
+              <h3>{roomState.turn === 'w' ? '⬜ Vez das Brancas' : '⬛ Vez das Pretas'}</h3>
+              <span className="badge-subtle">
+                Lance {Math.floor(roomState.moves.length / 2) + 1}
+              </span>
+            </div>
+
+            {mySeat && (
+              <div className="row-wrap gap-xs">
+                <button
+                  type="button"
+                  className={`btn flex-1 btn-sm ${
+                    roomState.drawOfferBy && roomState.drawOfferBy !== mySeat
+                      ? 'btn-primary'
+                      : 'btn-secondary'
+                  }`}
+                  onClick={room.offerDraw}
+                >
+                  {roomState.drawOfferBy === mySeat
+                    ? '🤝 Empate enviado'
+                    : roomState.drawOfferBy
+                      ? '🤝 Aceitar empate!'
+                      : '🤝 Empate'}
+                </button>
+
+                <button
+                  type="button"
+                  className="btn btn-danger-ghost btn-sm"
+                  onClick={() => {
+                    if (!confirmResign) {
+                      setConfirmResign(true);
+                      window.setTimeout(() => setConfirmResign(false), 4000);
+                    } else {
+                      room.resign();
+                      setConfirmResign(false);
+                    }
+                  }}
+                >
+                  {confirmResign ? '⚠️ Confirmar?' : '🏳️ Desistir'}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+
+        {roomState.status === 'finished' && roomState.result && (
+          <div className="finish-banner stack-sm">
+            <div className="finish-headline">
+              <span className="finish-trophy">
+                {roomState.result.winner === 'draw' ? '🤝' : '👑'}
+              </span>
+              <div>
+                <strong>
+                  {roomState.result.winner === 'draw'
+                    ? 'Empate!'
+                    : roomState.result.winner === 'w'
+                      ? `${roomState.seats.w?.name ?? 'Brancas'} venceu!`
+                      : `${roomState.seats.b?.name ?? 'Pretas'} venceu!`}
+                </strong>
+                <div className="muted-text text-sm">{END_REASON_PT[roomState.result.reason]}</div>
+              </div>
+            </div>
+
+            {mySeat && (
+              <div className="stack-xs">
+                <label className="checkbox-row">
+                  <input
+                    type="checkbox"
+                    checked={swapRematch}
+                    onChange={(e) => setSwapRematch(e.target.checked)}
+                  />
+                  <span>Inverter cores na revanche</span>
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => room.requestRematch(swapRematch)}
+                >
+                  {roomState.rematchVotes[mySeat]
+                    ? '⏳ Aguardando oponente...'
+                    : `🔁 Revanche (${
+                        (roomState.rematchVotes.w ? 1 : 0) + (roomState.rematchVotes.b ? 1 : 0)
+                      }/2)`}
+                </button>
+              </div>
+            )}
+
+            <div className="row-wrap gap-xs">
+              <button
+                type="button"
+                className="btn btn-secondary btn-xs flex-1"
+                onClick={() => onOpenHistory(`${roomState.roomId}-${roomState.result!.finishedAt}`)}
+              >
+                📜 Replay & PGN
+              </button>
+              {canEditConfig && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs flex-1"
+                  onClick={() => setShowConfigModal(true)}
+                >
+                  ⚙️ Regras
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {movePairs.length > 0 && (
+          <div className="stack-xs">
+            <div className="moves-scrubber-bar">
+              <span className="muted-text text-sm">Lances ({roomState.moves.length})</span>
+              <div className="row-wrap gap-xs">
+                <button type="button" className="btn btn-ghost btn-xs" onClick={() => setReviewPly(0)}>
+                  ⏮
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs"
+                  onClick={() =>
+                    setReviewPly((cur) => Math.max(0, (cur ?? roomState.moves.length) - 1))
+                  }
+                >
+                  ◀
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs"
+                  onClick={() =>
+                    setReviewPly((cur) => {
+                      if (cur === null) return null;
+                      const next = cur + 1;
+                      return next >= roomState.moves.length ? null : next;
+                    })
+                  }
+                >
+                  ▶
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs"
+                  onClick={() => setReviewPly(null)}
+                >
+                  ⏭
+                </button>
+              </div>
+            </div>
+            <div className="moves-list">
+              {movePairs.map((pair) => (
+                <div key={pair.num} className="move-row">
+                  <span className="move-num">{pair.num}.</span>
+                  {pair.w ? (
+                    <button
+                      type="button"
+                      className={`move-san-btn ${
+                        (reviewPly ?? roomState.moves.length) === pair.w.ply ? 'active' : ''
+                      }`}
+                      onClick={() =>
+                        setReviewPly(pair.w!.ply === roomState.moves.length ? null : pair.w!.ply)
+                      }
+                    >
+                      {pair.w.san}
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+                  {pair.b ? (
+                    <button
+                      type="button"
+                      className={`move-san-btn ${
+                        (reviewPly ?? roomState.moves.length) === pair.b.ply ? 'active' : ''
+                      }`}
+                      onClick={() =>
+                        setReviewPly(pair.b!.ply === roomState.moves.length ? null : pair.b!.ply)
+                      }
+                    >
+                      {pair.b.san}
+                    </button>
+                  ) : (
+                    <span />
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const topColor: Color = orientation === 'black' ? 'w' : 'b';
   const bottomColor: Color = orientation === 'black' ? 'b' : 'w';
-  const modeLabel =
-    roomState.config.modeId === 'custom'
-      ? 'FEN Customizada'
-      : getModePreset(roomState.config.modeId).name;
-  const mySeatObj = mySeat ? roomState.seats[mySeat] : null;
-  const canEditConfig =
-    roomState.status !== 'playing' &&
-    (mySeat !== null || (!roomState.seats.w && !roomState.seats.b));
-  const displayCode = formatRoomCodeDisplay(roomState.roomId);
 
   return (
     <div className="table-shell">
-      <header className="topbar">
-        <div className="row-wrap gap-sm align-center">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onGoHome}>
-            ← Início
+      {/* Ultra-clean Single-Row Topbar (fits 100% on 360px mobile!) */}
+      <header className="topbar topbar-compact">
+        <div className="topbar-left-tight">
+          <button
+            type="button"
+            className="icon-btn icon-btn-sm"
+            onClick={onGoHome}
+            title="Voltar ao início"
+            aria-label="Início"
+          >
+            ←
           </button>
-          <div className="room-title-block">
-            <div className="row-wrap gap-xs align-center">
-              <strong>{roomState.roomName}</strong>
-              <button
-                type="button"
-                className="room-code-pill mono"
-                onClick={handleCopyCode}
-                title="Clique para copiar o código de 5 caracteres"
-              >
-                {roomState.hasPassword ? '🔒 ' : '#'}
-                {displayCode}
-              </button>
-              {room.connected && room.latencyMs !== null && (
-                <span className="ping-pill" title="Latência WebSocket">
-                  ● {room.latencyMs}ms
-                </span>
-              )}
-              {!room.connected && <span className="tag-offline">Reconectando...</span>}
-            </div>
-            <small className="muted-text">
-              {formatTimeControlLabel(roomState.config.timeControl)} · {modeLabel}
-            </small>
-          </div>
+          <button
+            type="button"
+            className="room-code-pill mono"
+            onClick={handleCopyCode}
+            title="Copiar código de 5 caracteres"
+          >
+            {roomState.hasPassword ? '🔒' : '#'}
+            {displayCode}
+          </button>
+          <span className="room-meta-inline hide-xs">
+            {formatTimeControlLabel(roomState.config.timeControl)} · {modeLabel}
+          </span>
+          {room.connected && room.latencyMs !== null && (
+            <span className="ping-pill" title="Latência WebSocket">
+              ● {room.latencyMs}ms
+            </span>
+          )}
+          {!room.connected && <span className="tag-offline">Reconectando...</span>}
         </div>
 
         {h2hBanner && (
-          <div className="h2h-header-banner" title="Placar Head-to-Head local">
+          <div className="h2h-header-banner hide-mobile" title="Confronto direto local">
             <span>{h2hBanner.white}</span>
             <strong>
               {h2hBanner.wWins} × {h2hBanner.bWins}
             </strong>
             <span>{h2hBanner.black}</span>
-            {h2hBanner.draws > 0 && <small>({h2hBanner.draws}E)</small>}
           </div>
         )}
 
-        <div className="topbar-actions">
-          <button type="button" className="btn btn-secondary btn-sm" onClick={handleCopyInvite}>
-            📋 Link
+        <div className="topbar-actions" style={{ position: 'relative' }}>
+          <button
+            type="button"
+            className="btn btn-secondary btn-xs"
+            onClick={handleCopyInvite}
+            title="Copiar link de convite"
+          >
+            📋 <span className="hide-xs">Convidar</span>
           </button>
           <button
             type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => onOpenHistory()}
-            title="Histórico de partidas"
+            className="icon-btn icon-btn-sm"
+            onClick={() => setShowMoreMenu((v) => !v)}
+            title="Mais opções"
+            aria-label="Menu"
           >
-            📜
+            ⋮
           </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={toggleSfx}
-            title="Ativar/Mutar sons"
-          >
-            {sfxMuted ? '🔇' : '🔊'}
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={onOpenThemes}
-            title="Temas, Skins & Sons"
-          >
-            🎨
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={onOpenStats}
-            title="Placar H2H"
-          >
-            🏆
-          </button>
+
+          {showMoreMenu && (
+            <>
+              <div className="menu-clickaway" onClick={() => setShowMoreMenu(false)} />
+              <div className="dropdown-menu">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    onOpenThemes();
+                  }}
+                >
+                  🎨 Temas, Skins & Sons
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    onOpenHistory();
+                  }}
+                >
+                  📜 Histórico & Replay
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    onOpenStats();
+                  }}
+                >
+                  🏆 Placar Head-to-Head
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleSfx();
+                    setShowMoreMenu(false);
+                  }}
+                >
+                  {sfxMuted ? '🔊 Ativar sons' : '🔇 Mutar sons'}
+                </button>
+                {canEditConfig && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMoreMenu(false);
+                      setShowConfigModal(true);
+                    }}
+                  >
+                    ⚙️ Tempo & Modo de Jogo
+                  </button>
+                )}
+              </div>
+            </>
+          )}
         </div>
       </header>
 
@@ -714,34 +1128,55 @@ export const TableView: React.FC<TableViewProps> = ({
         </div>
       )}
 
-      <main className="arena-layout">
-        <section className="board-column">
-          <div className="floating-emotes-anchor" aria-live="polite">
-            {room.floatingEmotes.map((em) => (
-              <div key={em.id} className="emote-bubble">
-                <span className="emote-bubble-emoji">{em.emoji}</span>
-                <div>
-                  <small className="emote-bubble-author">
-                    {em.fromName}
-                    {em.fromRole === 'w' ? ' (⬜)' : em.fromRole === 'b' ? ' (⬛)' : ' (👀)'}
-                  </small>
-                  {em.text && <div className="emote-bubble-text">{em.text}</div>}
-                </div>
-              </div>
-            ))}
+      {/* Floating Emotes (fixed top-right on desktop, subtle top-center on mobile — never blocks board) */}
+      <div className="floating-emotes-anchor" aria-live="polite">
+        {room.floatingEmotes.map((em) => (
+          <div key={em.id} className="emote-bubble">
+            <span className="emote-bubble-emoji">{em.emoji}</span>
+            <div>
+              <small className="emote-bubble-author">{em.fromName}</small>
+              {em.text && <div className="emote-bubble-text">{em.text}</div>}
+            </div>
           </div>
+        ))}
+      </div>
+
+      {/* Main Clean Stage */}
+      <main className="arena-layout-clean">
+        <section className="board-column">
+          {/* Quick inline lobby CTA on mobile/desktop so sitting & ready is 1 tap without opening sheets */}
+          {roomState.status === 'lobby' && mySeat && mySeatObj && (
+            <div className="quick-lobby-strip">
+              <button
+                type="button"
+                className={`btn btn-sm flex-1 ${mySeatObj.ready ? 'btn-secondary' : 'btn-primary'}`}
+                onClick={() => room.setReady(!mySeatObj.ready)}
+              >
+                {mySeatObj.ready ? '✅ Estou Pronto! (cancelar)' : '🚀 Estou Pronto!'}
+              </button>
+              {canEditConfig && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setShowConfigModal(true)}
+                >
+                  ⚙️
+                </button>
+              )}
+            </div>
+          )}
 
           {isReviewing && (
             <div className="review-banner">
               <span>
-                🔍 Visualizando histórico: lance {reviewPly}/{roomState.moves.length}
+                🔍 Lance {reviewPly}/{roomState.moves.length}
               </span>
               <button
                 type="button"
                 className="btn btn-primary btn-xs"
                 onClick={() => setReviewPly(null)}
               >
-                Voltar ao vivo
+                Ao vivo
               </button>
             </div>
           )}
@@ -749,7 +1184,6 @@ export const TableView: React.FC<TableViewProps> = ({
           {orientation === 'side' ? (
             <div className="side-view-bars">
               {renderPlayerCard('w', true)}
-              <span className="side-vs-pill">VS</span>
               {renderPlayerCard('b', true)}
             </div>
           ) : (
@@ -783,373 +1217,119 @@ export const TableView: React.FC<TableViewProps> = ({
 
           {orientation !== 'side' && renderPlayerCard(bottomColor)}
 
-          <div className="board-toolbar panel-card">
-            <div className="row-wrap gap-xs align-center">
-              {mySeat ? (
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-xs"
-                  onClick={() => setOrientation((o) => togglePlayerFlip(o))}
-                  title="Girar tabuleiro 180° localmente"
-                >
-                  🔄 Girar 180°
-                </button>
-              ) : (
-                <div className="segmented">
-                  <button
-                    type="button"
-                    className={orientation === 'side' ? 'active' : ''}
-                    onClick={() => setOrientation('side')}
-                  >
-                    Lateral 90°
-                  </button>
-                  <button
-                    type="button"
-                    className={orientation === 'white' ? 'active' : ''}
-                    onClick={() => setOrientation('white')}
-                  >
-                    Brancas
-                  </button>
-                  <button
-                    type="button"
-                    className={orientation === 'black' ? 'active' : ''}
-                    onClick={() => setOrientation('black')}
-                  >
-                    Pretas
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <div className="row-wrap gap-xs align-center">
-              <div className="color-dots" title="Cor das marcações e setas (botão direito)">
-                {COLOR_OPTIONS.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    className={`color-dot-btn ${annotationColor === c.id ? 'active' : ''}`}
-                    style={{ background: c.varName }}
-                    title={c.label}
-                    onClick={() => setAnnotationColor(c.id)}
-                  />
-                ))}
-              </div>
-
+          {/* Premove pill only appears when premoves are actively queued */}
+          {premoveQueue.length > 0 && (
+            <div className="premove-bar-inline">
+              <span className="premove-pill">
+                ⚡ Pre-moves: {premoveQueue.length}/{MAX_PREMOVES}
+              </span>
               <button
                 type="button"
-                className="btn btn-ghost btn-xs"
-                onClick={() => setAnnotations((prev) => clearTemporaryAnnotations(prev))}
+                className="btn btn-danger-ghost btn-xs"
+                onClick={handleClearPremoves}
               >
-                Limpar temp.
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-xs"
-                onClick={() => setAnnotations(clearAllAnnotations())}
-              >
-                Limpar tudo
+                Cancelar
               </button>
             </div>
+          )}
 
-            {premoveQueue.length > 0 && (
-              <div className="row-wrap gap-xs align-center">
-                <span className="premove-pill">
-                  ⚡ Pre-moves: {premoveQueue.length}/{MAX_PREMOVES}
-                </span>
-                <button
-                  type="button"
-                  className="btn btn-danger-ghost btn-xs"
-                  onClick={handleClearPremoves}
-                >
-                  Cancelar fila
-                </button>
-              </div>
-            )}
-          </div>
-
-          <p className="board-tip muted-text">
-            💡 <strong>Dica:</strong> Botão direito marca/desenha setas (<code>Alt</code>=Azul,{' '}
-            <code>Shift</code>=Verde). <strong>3× direito (2s)</strong> trava casa ·{' '}
-            <strong>esquerdo logo após seta</strong> (ou clique no número) trava a seta!
-          </p>
+          {/* Mobile Compact Action Dock (opens Layer 2 Bottom Sheets on demand!) */}
+          <nav className="mobile-action-dock" aria-label="Ações da mesa">
+            <button
+              type="button"
+              className={`dock-btn ${mobileSheet === 'match' ? 'active' : ''}`}
+              onClick={() => setMobileSheet((s) => (s === 'match' ? null : 'match'))}
+            >
+              <span>♟️</span>
+              <small>Mesa</small>
+            </button>
+            <button
+              type="button"
+              className={`dock-btn ${mobileSheet === 'emotes' ? 'active' : ''}`}
+              onClick={() => setMobileSheet((s) => (s === 'emotes' ? null : 'emotes'))}
+            >
+              <span>🎭</span>
+              <small>Memes</small>
+            </button>
+            <button
+              type="button"
+              className={`dock-btn ${mobileSheet === 'crowd' ? 'active' : ''}`}
+              onClick={() => setMobileSheet((s) => (s === 'crowd' ? null : 'crowd'))}
+            >
+              <span>📣</span>
+              <small>Torcida ({roomState.spectators.length})</small>
+            </button>
+            <button
+              type="button"
+              className={`dock-btn ${mobileSheet === 'tools' ? 'active' : ''}`}
+              onClick={() => setMobileSheet((s) => (s === 'tools' ? null : 'tools'))}
+            >
+              <span>✏️</span>
+              <small>Setas</small>
+            </button>
+            <button type="button" className="dock-btn" onClick={cycleOrientation}>
+              <span>🔄</span>
+              <small>{orientation === 'side' ? '90°' : 'Girar'}</small>
+            </button>
+          </nav>
         </section>
 
-        <aside className="sidebar-column stack-md">
-          <div className="panel-card stack-sm">
-            {roomState.status === 'lobby' && (
-              <>
-                <div className="panel-header">
-                  <h3>🪑 Lobby da Mesa</h3>
-                  {canEditConfig && (
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-xs"
-                      onClick={() => setShowConfigModal(true)}
-                    >
-                      ⚙️ Tempo & Modo
-                    </button>
-                  )}
-                </div>
-
-                <p className="muted-text text-sm" style={{ margin: 0 }}>
-                  {!roomState.seats.w || !roomState.seats.b
-                    ? 'Aguardando os 2 jogadores sentarem nas cadeiras (Brancas e Pretas).'
-                    : 'Ambos sentados! A partida só começa quando os dois clicarem em Pronto.'}
-                </p>
-
-                {mySeat && mySeatObj && (
-                  <button
-                    type="button"
-                    className={`btn btn-lg ${mySeatObj.ready ? 'btn-secondary' : 'btn-primary'}`}
-                    onClick={() => room.setReady(!mySeatObj.ready)}
-                  >
-                    {mySeatObj.ready ? '✅ Estou Pronto! (clique p/ cancelar)' : '🚀 Estou Pronto!'}
-                  </button>
-                )}
-
-                {!mySeat && (
-                  <div className="row-wrap gap-xs">
-                    {!roomState.seats.w && (
-                      <button
-                        type="button"
-                        className="btn btn-primary flex-1"
-                        onClick={() => room.sit('w')}
-                      >
-                        ⬜ Sentar Brancas
-                      </button>
-                    )}
-                    {!roomState.seats.b && (
-                      <button
-                        type="button"
-                        className="btn btn-secondary flex-1"
-                        onClick={() => room.sit('b')}
-                      >
-                        ⬛ Sentar Pretas
-                      </button>
-                    )}
-                  </div>
-                )}
-              </>
-            )}
-
-            {roomState.status === 'playing' && (
-              <>
-                <div className="panel-header">
-                  <h3>{roomState.turn === 'w' ? '⬜ Vez das Brancas' : '⬛ Vez das Pretas'}</h3>
-                  <span className="badge-subtle">
-                    Lance {Math.floor(roomState.moves.length / 2) + 1}
-                  </span>
-                </div>
-
-                {mySeat && (
-                  <div className="row-wrap gap-xs">
-                    <button
-                      type="button"
-                      className={`btn flex-1 btn-sm ${
-                        roomState.drawOfferBy && roomState.drawOfferBy !== mySeat
-                          ? 'btn-primary'
-                          : 'btn-secondary'
-                      }`}
-                      onClick={room.offerDraw}
-                    >
-                      {roomState.drawOfferBy === mySeat
-                        ? '🤝 Empate proposto...'
-                        : roomState.drawOfferBy
-                          ? '🤝 Aceitar empate!'
-                          : '🤝 Propor empate'}
-                    </button>
-
-                    <button
-                      type="button"
-                      className="btn btn-danger-ghost btn-sm"
-                      onClick={() => {
-                        if (!confirmResign) {
-                          setConfirmResign(true);
-                          window.setTimeout(() => setConfirmResign(false), 4000);
-                        } else {
-                          room.resign();
-                          setConfirmResign(false);
-                        }
-                      }}
-                    >
-                      {confirmResign ? '⚠️ Confirmar?' : '🏳️ Desistir'}
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-
-            {roomState.status === 'finished' && roomState.result && (
-              <div className="finish-banner stack-sm">
-                <div className="finish-headline">
-                  <span className="finish-trophy">
-                    {roomState.result.winner === 'draw' ? '🤝' : '👑'}
-                  </span>
-                  <div>
-                    <strong>
-                      {roomState.result.winner === 'draw'
-                        ? 'Empate!'
-                        : roomState.result.winner === 'w'
-                          ? `${roomState.seats.w?.name ?? 'Brancas'} venceu!`
-                          : `${roomState.seats.b?.name ?? 'Pretas'} venceu!`}
-                    </strong>
-                    <div className="muted-text text-sm">
-                      {END_REASON_PT[roomState.result.reason]}
-                    </div>
-                  </div>
-                </div>
-
-                {mySeat && (
-                  <div className="stack-xs">
-                    <label className="checkbox-row">
-                      <input
-                        type="checkbox"
-                        checked={swapRematch}
-                        onChange={(e) => setSwapRematch(e.target.checked)}
-                      />
-                      <span>Inverter cores na revanche</span>
-                    </label>
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => room.requestRematch(swapRematch)}
-                    >
-                      {roomState.rematchVotes[mySeat]
-                        ? '⏳ Aguardando oponente aceitar revanche...'
-                        : `🔁 Pedir Revanche (${
-                            (roomState.rematchVotes.w ? 1 : 0) + (roomState.rematchVotes.b ? 1 : 0)
-                          }/2)`}
-                    </button>
-                  </div>
-                )}
-
-                <div className="row-wrap gap-xs">
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-xs flex-1"
-                    onClick={() => onOpenHistory(`${roomState.roomId}-${roomState.result!.finishedAt}`)}
-                  >
-                    📜 Ver Replay & PGN
-                  </button>
-                  {canEditConfig && (
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-xs flex-1"
-                      onClick={() => setShowConfigModal(true)}
-                    >
-                      ⚙️ Mudar Regras
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Interactive Move History Scrubber */}
-            {movePairs.length > 0 && (
-              <div className="stack-xs">
-                <div className="moves-scrubber-bar">
-                  <span className="muted-text text-sm">Lances ({roomState.moves.length})</span>
-                  <div className="row-wrap gap-xs">
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-xs"
-                      onClick={() => setReviewPly(0)}
-                      title="Início"
-                    >
-                      ⏮
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-xs"
-                      onClick={() =>
-                        setReviewPly((cur) => Math.max(0, (cur ?? roomState.moves.length) - 1))
-                      }
-                      title="Lance anterior"
-                    >
-                      ◀
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-xs"
-                      onClick={() =>
-                        setReviewPly((cur) => {
-                          if (cur === null) return null;
-                          const next = cur + 1;
-                          return next >= roomState.moves.length ? null : next;
-                        })
-                      }
-                      title="Próximo lance"
-                    >
-                      ▶
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-xs"
-                      onClick={() => setReviewPly(null)}
-                      title="Ao vivo"
-                    >
-                      ⏭
-                    </button>
-                  </div>
-                </div>
-                <div className="moves-list">
-                  {movePairs.map((pair) => (
-                    <div key={pair.num} className="move-row">
-                      <span className="move-num">{pair.num}.</span>
-                      {pair.w ? (
-                        <button
-                          type="button"
-                          className={`move-san-btn ${
-                            (reviewPly ?? roomState.moves.length) === pair.w.ply ? 'active' : ''
-                          }`}
-                          onClick={() =>
-                            setReviewPly(
-                              pair.w!.ply === roomState.moves.length ? null : pair.w!.ply
-                            )
-                          }
-                        >
-                          {pair.w.san}
-                        </button>
-                      ) : (
-                        <span />
-                      )}
-                      {pair.b ? (
-                        <button
-                          type="button"
-                          className={`move-san-btn ${
-                            (reviewPly ?? roomState.moves.length) === pair.b.ply ? 'active' : ''
-                          }`}
-                          onClick={() =>
-                            setReviewPly(
-                              pair.b!.ply === roomState.moves.length ? null : pair.b!.ply
-                            )
-                          }
-                        >
-                          {pair.b.san}
-                        </button>
-                      ) : (
-                        <span />
-                      )}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+        {/* Desktop Layer 2: Single Clean Tabbed Panel (zero stacked clutter!) */}
+        <aside className="desktop-layered-sidebar stack-sm">
+          <div className="sidebar-tabs">
+            <button
+              type="button"
+              className={desktopTab === 'match' ? 'active' : ''}
+              onClick={() => setDesktopTab('match')}
+            >
+              ♟️ Mesa
+            </button>
+            <button
+              type="button"
+              className={desktopTab === 'emotes' ? 'active' : ''}
+              onClick={() => setDesktopTab('emotes')}
+            >
+              🎭 Memes
+            </button>
+            <button
+              type="button"
+              className={desktopTab === 'crowd' ? 'active' : ''}
+              onClick={() => setDesktopTab('crowd')}
+            >
+              📣 ({roomState.spectators.length})
+            </button>
+            <button
+              type="button"
+              className={desktopTab === 'tools' ? 'active' : ''}
+              onClick={() => setDesktopTab('tools')}
+            >
+              ✏️ Setas
+            </button>
           </div>
 
-          <EmoteBar onSendEmote={room.sendEmote} />
-
-          <SpectatorPanel
-            roomState={roomState}
-            clientId={clientId}
-            mySeat={mySeat}
-            walletCoins={walletCoins}
-            onClaimCapivaraAid={handleClaimCapivaraAid}
-            onPlaceBet={handlePlaceBet}
-            onCheer={room.cheer}
-          />
+          {renderLayerContent(desktopTab)}
         </aside>
       </main>
+
+      {/* Mobile Bottom Sheet Drawer (Layer 2 on phones) */}
+      {mobileSheet && (
+        <div className="sheet-backdrop" onClick={() => setMobileSheet(null)}>
+          <div className="bottom-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-handle-row">
+              <div className="sheet-handle" />
+              <button
+                type="button"
+                className="icon-btn icon-btn-sm"
+                onClick={() => setMobileSheet(null)}
+                aria-label="Fechar painel"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="sheet-content">{renderLayerContent(mobileSheet)}</div>
+          </div>
+        </div>
+      )}
 
       {showConfigModal && (
         <TimeConfigModal

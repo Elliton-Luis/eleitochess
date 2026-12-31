@@ -42,6 +42,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [roomPassword, setRoomPassword] = useState('');
   const [selectedTimeIdx, setSelectedTimeIdx] = useState(1);
   const [selectedMode, setSelectedMode] = useState<GameModeId>('classic');
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [joinInput, setJoinInput] = useState('');
   const [joinError, setJoinError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -89,195 +90,214 @@ export const HomeView: React.FC<HomeViewProps> = ({
     setJoinError(null);
     const code = normalizeRoomCode(joinInput);
     if (!isValidRoomCode(code)) {
-      setJoinError('Digite um código válido de 5 caracteres (ex: K7M9P) ou cole o link.');
+      setJoinError('Digite um código de 5 caracteres (ex: K7M9P) ou cole o link.');
       return;
     }
     ensureName();
     onEnterRoom(code);
   };
 
+  const activeModeLabel = GAME_MODES.find((m) => m.id === selectedMode)?.shortLabel ?? 'Clássico';
+  const activeTimeLabel = HOME_TIME_OPTIONS[selectedTimeIdx].label;
+
   return (
     <div className="home-shell">
-      <header className="topbar">
-        <EleitoLogo size={40} subtitle="Xadrez minimalista entre amigos" />
+      <header className="topbar topbar-compact">
+        <EleitoLogo size={34} />
         <div className="topbar-actions">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => onOpenHistory()}>
-            📜 Histórico
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs"
+            onClick={() => onOpenHistory()}
+            title="Histórico de partidas"
+          >
+            📜 <span className="hide-xs">Histórico</span>
           </button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenThemes}>
-            🎨 Personalizar
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs"
+            onClick={onOpenThemes}
+            title="Temas, Skins & Sons"
+          >
+            🎨 <span className="hide-xs">Visual</span>
           </button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenStats}>
-            🏆 Placar H2H
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs"
+            onClick={onOpenStats}
+            title="Placar Head-to-Head"
+          >
+            🏆 <span className="hide-xs">Placar</span>
           </button>
         </div>
       </header>
 
-      <main className="home-grid">
-        <section className="hero-card panel-card stack-md">
-          <div>
-            <span className="pill-tag">100% grátis · código de 5 caracteres · anti-erros</span>
-            <h1 className="hero-title">Crie uma mesa e desafie os amigos.</h1>
-            <p className="muted-text">
-              Todo mundo entra primeiro na arquibancada (visão lateral 90°). A partida só começa
-              quando dois amigos sentam nas cadeiras e clicam em <strong>Pronto</strong>.
-            </p>
-          </div>
+      {/* Clean Centered Waterfall Flow */}
+      <main className="home-waterfall">
+        <div className="home-intro text-center">
+          <h1 className="hero-title-clean">Xadrez entre amigos, sem enrolação.</h1>
+          <p className="muted-text text-sm" style={{ margin: 0 }}>
+            Crie uma mesa com código de 5 caracteres ou entre na arquibancada de um amigo.
+          </p>
+        </div>
 
-          <form onSubmit={handleCreateRoom} className="stack-md">
-            <div className="two-col">
-              <label className="field">
-                <span>Seu apelido</span>
-                <input
-                  type="text"
-                  className="text-input"
-                  maxLength={24}
-                  placeholder="Ex: Elliton"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                />
-              </label>
-
-              <label className="field">
-                <span>Nome da mesa (opcional)</span>
-                <input
-                  type="text"
-                  className="text-input"
-                  maxLength={40}
-                  placeholder="Ex: Clássico de Sexta"
-                  value={roomName}
-                  onChange={(e) => setRoomName(e.target.value)}
-                />
-              </label>
-            </div>
-
+        {/* Layer 1: Primary Card (Name + Create + Quick Join) */}
+        <section className="panel-card stack-md home-main-card">
+          <form onSubmit={handleCreateRoom} className="stack-sm">
             <label className="field">
-              <span>🔒 Senha da mesa (opcional — protegida com SHA-256)</span>
+              <span>Seu apelido</span>
               <input
-                type="password"
-                className="text-input"
-                maxLength={64}
-                autoComplete="new-password"
-                placeholder="Deixe vazio para entrada aberta pelo código de 5 dígitos"
-                value={roomPassword}
-                onChange={(e) => setRoomPassword(e.target.value)}
+                type="text"
+                className="text-input text-input-lg"
+                maxLength={24}
+                placeholder="Como seus amigos te chamam?"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
               />
             </label>
 
-            <div className="stack-xs">
-              <span className="field-label">⏱️ Tempo inicial</span>
-              <div className="row-wrap gap-xs">
-                {HOME_TIME_OPTIONS.map((opt, idx) => (
-                  <button
-                    key={opt.label}
-                    type="button"
-                    className={`chip-btn ${selectedTimeIdx === idx ? 'active' : ''}`}
-                    onClick={() => setSelectedTimeIdx(idx)}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+            {/* Layer 2 (Waterfall disclosure): Advanced Room Options collapsed by default */}
+            <button
+              type="button"
+              className="waterfall-toggle"
+              onClick={() => setShowAdvanced((v) => !v)}
+              aria-expanded={showAdvanced}
+            >
+              <span>
+                ⚙️ {activeTimeLabel} · {activeModeLabel}
+                {roomPassword.trim() ? ' · 🔒 Com senha' : ''}
+              </span>
+              <span className="waterfall-chevron">{showAdvanced ? '▲ Ocultar' : '▼ Ajustar'}</span>
+            </button>
 
-            <div className="stack-xs">
-              <span className="field-label">♟️ Modo de jogo</span>
-              <div className="row-wrap gap-xs">
-                {GAME_MODES.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    className={`chip-btn ${selectedMode === m.id ? 'active' : ''}`}
-                    onClick={() => setSelectedMode(m.id)}
-                  >
-                    {m.shortLabel}
-                  </button>
-                ))}
+            {showAdvanced && (
+              <div className="waterfall-drawer stack-sm">
+                <div className="two-col">
+                  <label className="field">
+                    <span>Nome da mesa</span>
+                    <input
+                      type="text"
+                      className="text-input"
+                      maxLength={40}
+                      placeholder="Mesa dos Amigos"
+                      value={roomName}
+                      onChange={(e) => setRoomName(e.target.value)}
+                    />
+                  </label>
+
+                  <label className="field">
+                    <span>🔒 Senha (opcional)</span>
+                    <input
+                      type="password"
+                      className="text-input"
+                      maxLength={64}
+                      autoComplete="new-password"
+                      placeholder="Sem senha"
+                      value={roomPassword}
+                      onChange={(e) => setRoomPassword(e.target.value)}
+                    />
+                  </label>
+                </div>
+
+                <div className="stack-xs">
+                  <span className="field-label">⏱️ Tempo</span>
+                  <div className="row-wrap gap-xs">
+                    {HOME_TIME_OPTIONS.map((opt, idx) => (
+                      <button
+                        key={opt.label}
+                        type="button"
+                        className={`chip-btn chip-xs ${selectedTimeIdx === idx ? 'active' : ''}`}
+                        onClick={() => setSelectedTimeIdx(idx)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="stack-xs">
+                  <span className="field-label">♟️ Modo</span>
+                  <div className="row-wrap gap-xs">
+                    {GAME_MODES.map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        className={`chip-btn chip-xs ${selectedMode === m.id ? 'active' : ''}`}
+                        onClick={() => setSelectedMode(m.id)}
+                      >
+                        {m.shortLabel}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
-            </div>
+            )}
 
             {error && <p className="error-text">{error}</p>}
 
             <button type="submit" className="btn btn-primary btn-lg" disabled={creating}>
-              {creating ? 'Gerando código...' : '♟️ Criar Mesa (Código de 5 Caracteres)'}
+              {creating ? 'Criando mesa...' : '♟️ Criar Nova Mesa'}
             </button>
+          </form>
+
+          <div className="divider-label">
+            <span>ou entrar por código</span>
+          </div>
+
+          <form onSubmit={handleJoinRoom} className="stack-xs">
+            <div className="join-inline-row">
+              <input
+                type="text"
+                className="text-input mono code-entry-input flex-1"
+                placeholder="Código (ex: K7M9P)"
+                value={joinInput}
+                onChange={(e) => {
+                  setJoinInput(e.target.value);
+                  setJoinError(null);
+                }}
+              />
+              <button type="submit" className="btn btn-secondary">
+                Entrar
+              </button>
+            </div>
+            {joinError && <p className="error-text">{joinError}</p>}
           </form>
         </section>
 
-        <aside className="stack-md">
-          <form onSubmit={handleJoinRoom} className="panel-card stack-sm">
-            <h3>🔑 Entrar por Código (5 caracteres)</h3>
-            <p className="muted-text text-sm">
-              Digite o código de 5 letras/números da mesa ou cole o link de convite.
-            </p>
-            <input
-              type="text"
-              className="text-input mono code-entry-input"
-              placeholder="Ex: K7M9P"
-              value={joinInput}
-              onChange={(e) => {
-                setJoinInput(e.target.value);
-                setJoinError(null);
-              }}
-            />
-            {joinError && <p className="error-text">{joinError}</p>}
-            <button type="submit" className="btn btn-secondary">
-              Entrar na Arquibancada
-            </button>
-          </form>
-
-          {/* Visible Recent Match History Widget */}
-          <div className="panel-card stack-sm">
+        {/* Layer 3: Compact Recent Matches (only appears when user has history) */}
+        {recentMatches.length > 0 && (
+          <section className="panel-card stack-xs home-recent-card">
             <div className="panel-header">
-              <h3>📜 Partidas Recentes</h3>
+              <h3>📜 Últimas Partidas</h3>
               <button
                 type="button"
                 className="btn btn-ghost btn-xs"
                 onClick={() => onOpenHistory()}
               >
-                Ver todas
+                Ver tudo
               </button>
             </div>
-            {recentMatches.length === 0 ? (
-              <p className="muted-text text-sm" style={{ margin: 0 }}>
-                Suas partidas concluídas ficam salvas aqui para rever lance a lance e copiar PGN.
-              </p>
-            ) : (
-              <div className="stack-xs">
-                {recentMatches.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    className="recent-match-row"
-                    onClick={() => onOpenHistory(m.id)}
-                  >
-                    <div>
-                      <strong>
-                        {m.whiteName} vs {m.blackName}
-                      </strong>
-                      <small className="muted-text">
-                        #{formatRoomCodeDisplay(m.roomId)} · {m.timeLabel} · {m.moves.length} lances
-                      </small>
-                    </div>
-                    <span className="badge-subtle">▶ Replay</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="panel-card stack-xs">
-            <h3>✨ Recursos inclusos</h3>
-            <ul className="feature-list">
-              <li>🎯 Guias legais, 3 cores de marcação e setas em L numeradas com Lock</li>
-              <li>⚡ Até 10 pre-moves encadeados + lances otimistas de 0ms</li>
-              <li>👀 Visão lateral 90° para espectadores + torcida e bolão de moedas</li>
-              <li>🎨 5 skins de peças, 4 pacotes de som e 8 temas 100% editáveis</li>
-              <li>🔒 Salas por código de 5 caracteres com senha opcional (SHA-256)</li>
-            </ul>
-          </div>
-        </aside>
+            {recentMatches.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                className="recent-match-row"
+                onClick={() => onOpenHistory(m.id)}
+              >
+                <div>
+                  <strong>
+                    {m.whiteName} vs {m.blackName}
+                  </strong>
+                  <small className="muted-text">
+                    #{formatRoomCodeDisplay(m.roomId)} · {m.timeLabel} · {m.moves.length} lances
+                  </small>
+                </div>
+                <span className="badge-subtle">▶ Replay</span>
+              </button>
+            ))}
+          </section>
+        )}
       </main>
     </div>
   );

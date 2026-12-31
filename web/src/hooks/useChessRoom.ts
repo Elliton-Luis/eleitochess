@@ -151,6 +151,7 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
       const ws = new WebSocket(getWsUrl(roomId));
       wsRef.current = ws;
 
+      let awaitingPong = false;
       ws.onopen = () => {
         if (disposed) {
           ws.close();
@@ -161,11 +162,16 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
         setReconnecting(false);
         sendJoin(ws);
         ws.send(JSON.stringify({ type: 'ping', ts: Date.now() }));
+        // 4G/Wi-Fi switch watchdog: detect half-open mobile sockets within ~10s and force clean reconnect
         pingTimer = window.setInterval(() => {
-          if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: 'ping', ts: Date.now() }));
+          if (ws.readyState !== WebSocket.OPEN) return;
+          if (awaitingPong) {
+            ws.close();
+            return;
           }
-        }, 15_000);
+          awaitingPong = true;
+          ws.send(JSON.stringify({ type: 'ping', ts: Date.now() }));
+        }, 10_000);
       };
 
       ws.onmessage = (event) => {
@@ -233,6 +239,7 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
             break;
 
           case 'pong': {
+            awaitingPong = false;
             const rtt = Math.max(1, Date.now() - msg.ts);
             setLatencyMs(Math.round(rtt / 2));
             setClockOffsetMs(msg.serverNow - Date.now());
