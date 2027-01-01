@@ -84,6 +84,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
   const [sfEnabled, setSfEnabled] = useState(false);
   const [sfEval, setSfEval] = useState<StockfishEvaluation | null>(null);
   const [sfArrows, setSfArrows] = useState<BoardArrow[]>([]);
+  const [reviewArrows, setReviewArrows] = useState<BoardArrow[]>([]);
   const [shareCardUrl, setShareCardUrl] = useState<string | null>(null);
 
   const selected = useMemo(
@@ -142,12 +143,18 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
   }, [selected, sandbox.stepSandboxBack, sandbox.stepSandboxForward, sandbox.isActive, sandbox.exitSandbox]);
 
   const boardAnnotations: AnnotationsState = useMemo(() => {
-    if (!sfEnabled || sfArrows.length === 0) return annotations;
+    const engineArrows =
+      sfEnabled && sfArrows.length > 0
+        ? sfArrows
+        : !sandbox.isActive && reviewArrows.length > 0
+          ? reviewArrows
+          : [];
+    if (engineArrows.length === 0) return annotations;
     return {
       ...annotations,
-      arrows: [...sfArrows, ...annotations.arrows],
+      arrows: [...engineArrows, ...annotations.arrows],
     };
-  }, [sfEnabled, sfArrows, annotations]);
+  }, [sfEnabled, sfArrows, sandbox.isActive, reviewArrows, annotations]);
 
   const currentLastMove = sandbox.isActive
     ? sandbox.activeLastMove
@@ -388,11 +395,15 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                   <MatchReviewPanel
                     startFen={selected.startFen}
                     moves={selected.moves}
+                    currentPly={plyIdx}
+                    whiteName={selected.whiteName}
+                    blackName={selected.blackName}
                     onJumpToPly={(ply) => {
                       setPlaying(false);
                       sandbox.exitSandbox();
                       setPlyIdx(ply);
                     }}
+                    onReviewArrowsChange={setReviewArrows}
                   />
 
                   <div className="replay-controls">

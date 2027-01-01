@@ -65,7 +65,9 @@ export const ArrowsLayer: React.FC<ArrowsLayerProps> = React.memo(
       const headPoints = buildArrowHeadPolygon(geom.tip, geom.angleRad);
       const strokeColor = ARROW_VAR[color];
       const badgeText = customLabel ?? (order !== undefined ? String(order) : undefined);
-      const isAnalysisArrow = Boolean(arrowId?.startsWith('sf-'));
+      const isAnalysisArrow = Boolean(
+        arrowId?.startsWith('sf-') || arrowId?.startsWith('rev-')
+      );
 
       return (
         <g key={key} opacity={isDraft ? 0.58 : 0.92}>

@@ -143,6 +143,7 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
   const [sfEnabled, setSfEnabled] = useState(false);
   const [sfEval, setSfEval] = useState<StockfishEvaluation | null>(null);
   const [sfArrows, setSfArrows] = useState<BoardArrow[]>([]);
+  const [reviewArrows, setReviewArrows] = useState<BoardArrow[]>([]);
 
   const botWorkerRef = useRef<StockfishAnalyzer | null>(null);
   const lastAlertSecRef = useRef<number | null>(null);
@@ -176,6 +177,7 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
       setSfEnabled(false);
       setSfEval(null);
       setSfArrows([]);
+      setReviewArrows([]);
       setWhiteMs(updated.timeControl.initialMs);
       setBlackMs(updated.timeControl.initialMs);
       setLastBotExplanation(null);
@@ -441,11 +443,17 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
   );
 
   const displayedAnnotations: AnnotationsState = useMemo(() => {
-    if (sfEnabled && sfArrows.length > 0) {
-      return { ...annotations, arrows: [...sfArrows, ...annotations.arrows] };
+    const engineArrows =
+      sfEnabled && sfArrows.length > 0
+        ? sfArrows
+        : !isPlaying && !sandbox.isActive && reviewArrows.length > 0
+          ? reviewArrows
+          : [];
+    if (engineArrows.length > 0) {
+      return { ...annotations, arrows: [...engineArrows, ...annotations.arrows] };
     }
     return annotations;
-  }, [annotations, sfEnabled, sfArrows]);
+  }, [annotations, sfEnabled, sfArrows, isPlaying, sandbox.isActive, reviewArrows]);
 
   const botLabel = BOT_LEVELS.find((b) => b.id === botDifficulty)!;
   const whiteLabel =
@@ -924,10 +932,14 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
               <MatchReviewPanel
                 startFen={config.startFen}
                 moves={moves}
+                currentPly={reviewPly ?? moves.length}
+                whiteName={whiteLabel}
+                blackName={blackLabel}
                 onJumpToPly={(ply) => {
                   sandbox.exitSandbox();
                   setReviewPly(ply === moves.length ? null : ply);
                 }}
+                onReviewArrowsChange={setReviewArrows}
               />
 
               <button

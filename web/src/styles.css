@@ -3607,3 +3607,134 @@ select option {
     grid-template-columns: 1fr;
   }
 }
+
+/* ===== Deep Educational Match Review ===== */
+.review-opening-pill {
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: rgba(192, 132, 252, 0.14);
+  border: 1px solid rgba(192, 132, 252, 0.42);
+  color: #f3e8ff;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.82rem;
+}
+
+.review-opening-pill small {
+  color: #d8b4fe;
+  font-size: 0.74rem;
+}
+
+.elo-est-pill {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(129, 182, 76, 0.2);
+  border: 1px solid rgba(129, 182, 76, 0.5);
+  color: #bef264;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.phase-mini-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 0.7rem;
+  color: #94a3b8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.coach-detail-card {
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: #1a1f2b;
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  color: #f8fafc;
+}
+
+.coach-tier-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid;
+  font-size: 0.74rem;
+  font-weight: 900;
+}
+
+.coach-note-text {
+  margin: 0;
+  font-size: 0.83rem;
+  line-height: 1.45;
+  color: #e2e8f0;
+}
+
+.coach-better-box {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(74, 222, 128, 0.12);
+  border: 1px solid rgba(74, 222, 128, 0.38);
+  color: #dcfce7;
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.review-timeline-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 118px;
+  overflow-y: auto;
+  padding: 7px;
+  border-radius: 9px;
+  background: #0d1017;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.review-move-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: #181d28;
+  color: #f1f5f9;
+  font-size: 0.75rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.1s ease;
+}
+
+.review-move-pill:hover {
+  background: #232a3a;
+  transform: translateY(-1px);
+}
+
+.review-move-pill.active {
+  background: #facc15;
+  color: #111827;
+  font-weight: 900;
+}
+
+.review-lessons-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.14), rgba(129, 182, 76, 0.12));
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  color: #e2e8f0;
+  font-size: 0.8rem;
+}
+
+.review-lessons-box ul {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  line-height: 1.42;
+}

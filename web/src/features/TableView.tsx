@@ -152,6 +152,7 @@ export const TableView: React.FC<TableViewProps> = ({
   const [sfEnabled, setSfEnabled] = useState(false);
   const [sfEval, setSfEval] = useState<StockfishEvaluation | null>(null);
   const [sfArrows, setSfArrows] = useState<BoardArrow[]>([]);
+  const [reviewArrows, setReviewArrows] = useState<BoardArrow[]>([]);
   const [premoveQueue, setPremoveQueue] = useState<PremoveItem[]>([]);
   const [reviewPly, setReviewPly] = useState<number | null>(null);
   const [passwordInput, setPasswordInput] = useState('');
@@ -232,6 +233,7 @@ export const TableView: React.FC<TableViewProps> = ({
       setSfEnabled(false);
       setSfEval(null);
       setSfArrows([]);
+      setReviewArrows([]);
       setConfirmResign(false);
       setMobileSheet(null);
     } else if (roomState.status === 'finished' && prevStatusRef.current === 'playing') {
@@ -621,11 +623,19 @@ export const TableView: React.FC<TableViewProps> = ({
   }, [roomState]);
 
   const displayedAnnotations: AnnotationsState = useMemo(() => {
-    if (roomState?.status === 'finished' && sfEnabled && sfArrows.length > 0) {
-      return { ...annotations, arrows: [...sfArrows, ...annotations.arrows] };
+    if (roomState?.status === 'finished') {
+      const engineArrows =
+        sfEnabled && sfArrows.length > 0
+          ? sfArrows
+          : !sandbox.isActive && reviewArrows.length > 0
+            ? reviewArrows
+            : [];
+      if (engineArrows.length > 0) {
+        return { ...annotations, arrows: [...engineArrows, ...annotations.arrows] };
+      }
     }
     return annotations;
-  }, [roomState?.status, sfEnabled, sfArrows, annotations]);
+  }, [roomState?.status, sfEnabled, sfArrows, sandbox.isActive, reviewArrows, annotations]);
 
   const whitePct = sfEval ? evalToWhitePercent(sfEval) : 50;
 
@@ -1248,10 +1258,14 @@ export const TableView: React.FC<TableViewProps> = ({
             <MatchReviewPanel
               startFen={roomState.config.startFen}
               moves={roomState.moves}
+              currentPly={reviewPly ?? roomState.moves.length}
+              whiteName={roomState.seats.w?.name ?? 'Brancas'}
+              blackName={roomState.seats.b?.name ?? 'Pretas'}
               onJumpToPly={(ply) => {
                 sandbox.exitSandbox();
                 setReviewPly(ply === roomState.moves.length ? null : ply);
               }}
+              onReviewArrowsChange={setReviewArrows}
             />
 
             <button
