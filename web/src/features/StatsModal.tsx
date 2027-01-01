@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { BiIcon } from '../components/BiIcon.tsx';
 import { ShareCardModal } from '../components/ShareCardModal.tsx';
 import {
   clearAllH2hStats,
@@ -92,9 +93,11 @@ export const StatsModal: React.FC<StatsModalProps> = ({
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card modal-wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2>🏆 Meu Placar Local (Head-to-Head)</h2>
+          <h2>
+            <BiIcon name="trophy" fill /> Meu Placar Local (Head-to-Head)
+          </h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar">
-            ✕
+            <BiIcon name="x-lg" />
           </button>
         </div>
 
@@ -121,7 +124,9 @@ export const StatsModal: React.FC<StatsModalProps> = ({
           {/* Summary & Rival Highlights (Maior Vítima + Maior Inimigo) */}
           <div className="rivalry-summary-grid">
             <div className="rivalry-stat-card">
-              <small className="muted-text">📊 Histórico Geral</small>
+              <small className="muted-text">
+                <BiIcon name="bar-chart" fill /> Histórico Geral
+              </small>
               <strong>
                 {summary.wins}V · {summary.draws}E · {summary.losses}D
               </strong>
@@ -130,14 +135,18 @@ export const StatsModal: React.FC<StatsModalProps> = ({
               </small>
             </div>
             <div className="rivalry-stat-card is-victim">
-              <small>🎯 Maior Vítima</small>
+              <small>
+                <BiIcon name="bullseye" /> Maior Vítima
+              </small>
               <strong>{summary.victim ? summary.victim.displayName : '—'}</strong>
               <small className="muted-text">
                 {summary.victim ? `${summary.victim.wins} vitórias sobre` : 'Sem vítimas ainda'}
               </small>
             </div>
             <div className="rivalry-stat-card is-nemesis">
-              <small>😈 Maior Inimigo</small>
+              <small>
+                <BiIcon name="fire" /> Maior Inimigo
+              </small>
               <strong>{summary.nemesis ? summary.nemesis.displayName : 'Invicto! 👑'}</strong>
               <small className="muted-text">
                 {summary.nemesis ? `${summary.nemesis.losses} derrotas para` : 'Nenhuma derrota'}

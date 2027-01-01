@@ -17,22 +17,22 @@ const VALID_RADII = new Set<BoardRadius>(['sharp', 'rounded', 'pill']);
 const VALID_ANIM_SPEEDS = new Set<AnimSpeed>(['instant', 'fast', 'smooth']);
 
 export const AI_IDEA_CHIPS: ReadonlyArray<{ label: string; idea: string }> = [
-  { label: '⚡ Cyberpunk Neon', idea: 'Cyberpunk neon roxo e ciano futurista' },
-  { label: '⛩️ Samurai Dourado', idea: 'Samurai japonês noturno preto, carmesim e dourado' },
-  { label: '🌊 Abismo Oceânico', idea: 'Oceano profundo azul turquesa com areia clara' },
-  { label: '☕ Café Retrô', idea: 'Cafeteria vintage aconchegante marrom espresso e creme' },
-  { label: '🏜️ Faraó Egípcio', idea: 'Templo egípcio com areia dourada, lápis-lazúli e obsidiana' },
-  { label: '🌌 Nebulosa Cósmica', idea: 'Galáxia espacial índigo profundo com estrelas prateadas' },
+  { label: 'Cyberpunk Neon', idea: 'Cyberpunk neon roxo e ciano futurista' },
+  { label: 'Samurai Dourado', idea: 'Samurai japonês noturno preto, carmesim e dourado' },
+  { label: 'Abismo Oceânico', idea: 'Oceano profundo azul turquesa com areia clara' },
+  { label: 'Café Retrô', idea: 'Cafeteria vintage aconchegante marrom espresso e creme' },
+  { label: 'Faraó Egípcio', idea: 'Templo egípcio com areia dourada, lápis-lazúli e obsidiana' },
+  { label: 'Nebulosa Cósmica', idea: 'Galáxia espacial índigo profundo com estrelas prateadas' },
 ];
 
 export const SAMPLE_AI_PACKS: ReadonlyArray<{ label: string; json: string }> = [
   {
-    label: '⚡ Cyberpunk Neon',
+    label: 'Cyberpunk Neon',
     json: JSON.stringify(
       {
         format: 'eleitochess-theme-v1',
         name: 'Cyberpunk 2099',
-        badge: '⚡ IA Neon',
+        badge: 'IA Neon',
         pageBg: '#090714',
         cardBg: '#130f26',
         cardBorder: '#31235c',
@@ -56,12 +56,12 @@ export const SAMPLE_AI_PACKS: ReadonlyArray<{ label: string; json: string }> = [
     ),
   },
   {
-    label: '⛩️ Samurai Dourado',
+    label: 'Samurai Dourado',
     json: JSON.stringify(
       {
         format: 'eleitochess-theme-v1',
         name: 'Shogun Carmesim',
-        badge: '⛩️ IA Samurai',
+        badge: 'IA Samurai',
         pageBg: '#120b0c',
         cardBg: '#1f1315',
         cardBorder: '#472529',

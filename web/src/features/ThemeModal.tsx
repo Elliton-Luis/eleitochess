@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import type { Color, PieceSymbol } from '@eleitochess/shared';
 import { ChessPieceSvg } from '../board/pieces.tsx';
+import { BiIcon } from '../components/BiIcon.tsx';
 import {
   AI_IDEA_CHIPS,
   buildAiThemePrompt,
@@ -285,9 +286,11 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card modal-wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2>🎨 Visual, Peças & Sons</h2>
+          <h2>
+            <BiIcon name="palette" fill /> Visual, Peças &amp; Sons
+          </h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar">
-            ✕
+            <BiIcon name="x-lg" />
           </button>
         </div>
 
@@ -297,28 +300,28 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
             className={tab === 'themes' ? 'active' : ''}
             onClick={() => setTab('themes')}
           >
-            🎨 Temas
+            <BiIcon name="palette" fill={tab === 'themes'} /> Temas
           </button>
           <button
             type="button"
             className={tab === 'ai' ? 'active' : ''}
             onClick={() => setTab('ai')}
           >
-            ✨ Personalizar (IA)
+            <BiIcon name="stars" /> Personalizar (IA)
           </button>
           <button
             type="button"
             className={tab === 'pieces' ? 'active' : ''}
             onClick={() => setTab('pieces')}
           >
-            ♟️ Peças & Tabuleiro
+            <BiIcon name="grid-3x3-gap" fill={tab === 'pieces'} /> Peças &amp; Tabuleiro
           </button>
           <button
             type="button"
             className={tab === 'audio' ? 'active' : ''}
             onClick={() => setTab('audio')}
           >
-            🔊 Sons & Celular
+            <BiIcon name="volume-up" fill={tab === 'audio'} /> Sons &amp; Celular
           </button>
         </div>
 
@@ -335,12 +338,16 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
                 onClick={() => setTab('ai')}
               >
                 <div className="stack-xs" style={{ textAlign: 'left' }}>
-                  <strong>✨ Criar / Importar Tema com IA (ChatGPT, Gemini, Claude)</strong>
+                  <strong>
+                    <BiIcon name="stars" /> Criar / Importar Tema com IA (ChatGPT, Gemini, Claude)
+                  </strong>
                   <small className="muted-text">
                     Copie nosso prompt pronto, peça o estilo que imaginar à sua IA e importe o pacote salvo no navegador!
                   </small>
                 </div>
-                <span className="btn btn-primary btn-xs">Personalizar →</span>
+                <span className="btn btn-primary btn-xs">
+                  Personalizar <BiIcon name="chevron-right" />
+                </span>
               </button>
 
               {customThemes.length > 0 && (
@@ -895,7 +902,9 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
               </div>
 
               <div className="section-block stack-sm">
-                <h3>📱 Controles, Vibração & Tela (Celular)</h3>
+                <h3>
+                  <BiIcon name="phone" fill /> Controles, Vibração &amp; Tela (Celular)
+                </h3>
                 <label className="checkbox-card">
                   <input
                     type="checkbox"
@@ -903,9 +912,12 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
                     onChange={(e) => updateDevicePref({ boardScrollLock: e.target.checked })}
                   />
                   <div>
-                    <strong>🔒 Travar rolagem da tela durante a partida (Celular)</strong>
+                    <strong>
+                      <BiIcon name="lock" fill={devicePrefs.boardScrollLock} /> Travar rolagem da
+                      tela durante a partida (Celular)
+                    </strong>
                     <div className="muted-text text-sm">
-                      Impede a tela de mexer ou puxar quando você arrasta ou toca nas peças — adeus missclicks! (Pode destravar com 1 toque a qualquer momento.)
+                      Impede a tela de mexer ou puxar quando você arrasta ou toca nas peças — adeus missclicks!
                     </div>
                   </div>
                 </label>
@@ -917,9 +929,12 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
                     onChange={(e) => updateDevicePref({ confirmMove: e.target.checked })}
                   />
                   <div>
-                    <strong>🛡️ Modo Anti-Missclick (Confirmar lance)</strong>
+                    <strong>
+                      <BiIcon name="shield-check" fill={devicePrefs.confirmMove} /> Modo
+                      Anti-Missclick (Confirmar lance)
+                    </strong>
                     <div className="muted-text text-sm">
-                      Desativado por padrão. Pede um toque rápido em ✓ antes de enviar o lance.
+                      Desativado por padrão. Pede um toque rápido antes de enviar o lance.
                     </div>
                   </div>
                 </label>
@@ -931,7 +946,9 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
                     onChange={(e) => updateDevicePref({ haptics: e.target.checked })}
                   />
                   <div>
-                    <strong>📳 Vibração leve (Haptics)</strong>
+                    <strong>
+                      <BiIcon name="phone-vibrate" fill={devicePrefs.haptics} /> Vibração leve (Haptics)
+                    </strong>
                     <div className="muted-text text-sm">
                       Vibração suave no celular em capturas, xeques e nos últimos 10 segundos.
                     </div>
@@ -945,7 +962,10 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
                     onChange={(e) => updateDevicePref({ wakeLock: e.target.checked })}
                   />
                   <div>
-                    <strong>🔒 Impedir tela de apagar (Wake Lock)</strong>
+                    <strong>
+                      <BiIcon name="lightbulb" fill={devicePrefs.wakeLock} /> Impedir tela de apagar
+                      (Wake Lock)
+                    </strong>
                     <div className="muted-text text-sm">
                       Mantém a tela do celular acesa durante partidas ativas e no modo 2 no celular.
                     </div>
@@ -957,7 +977,7 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
 
           <div className="modal-footer">
             <button type="button" className="btn btn-ghost btn-sm" onClick={exportTheme}>
-              📋 Copiar Tema
+              <BiIcon name="clipboard-check" /> Copiar Tema
             </button>
             <button
               type="button"

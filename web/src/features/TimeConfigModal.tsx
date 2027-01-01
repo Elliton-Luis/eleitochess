@@ -11,6 +11,7 @@ import {
   type TimeControlConfig,
 } from '@eleitochess/shared';
 import type { PieceStyle } from '../lib/themes.ts';
+import { BiIcon } from '../components/BiIcon.tsx';
 import { CustomBoardEditor } from './CustomBoardEditor.tsx';
 
 interface TimeConfigModalProps {
@@ -142,9 +143,11 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card modal-wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2>⚙️ Modos & Relógio</h2>
+          <h2>
+            <BiIcon name="sliders" /> Modos &amp; Relógio
+          </h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar">
-            ✕
+            <BiIcon name="x-lg" />
           </button>
         </div>
 
@@ -154,14 +157,14 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
             className={tab === 'mode' ? 'active' : ''}
             onClick={() => setTab('mode')}
           >
-            ♟️ Modos & Editor
+            <BiIcon name="grid-3x3-gap" fill={tab === 'mode'} /> Modos &amp; Editor
           </button>
           <button
             type="button"
             className={tab === 'time' ? 'active' : ''}
             onClick={() => setTab('time')}
           >
-            ⏱️ Relógio ({formatTimeControlLabel(currentTc)})
+            <BiIcon name="clock" fill={tab === 'time'} /> Relógio ({formatTimeControlLabel(currentTc)})
           </button>
         </div>
 
@@ -185,7 +188,9 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
                   className={`mode-card ${modeId === 'custom' ? 'active' : ''}`}
                   onClick={() => selectMode('custom')}
                 >
-                  <strong>🎨 Personalizado (Editor Visual)</strong>
+                  <strong>
+                    <BiIcon name="pencil" fill={modeId === 'custom'} /> Personalizado (Editor Visual)
+                  </strong>
                   <span>Clique nas casas e monte seu próprio exército livremente!</span>
                 </button>
               </div>
@@ -206,10 +211,13 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
                       }}
                     />
                     <div>
-                      <strong>🤝 Modo Revezamento em Times (até 3v3 = 6 jogadores!)</strong>
+                      <strong>
+                        <BiIcon name="people" fill={teamRelay} /> Modo Revezamento em Times (até
+                        3v3 = 6 jogadores!)
+                      </strong>
                       <div className="muted-text text-sm">
                         Dois times de até 3 amigos compartilham o mesmo tabuleiro alternando quem faz
-                        cada lance! Ao ativar, já sugere ⚡ 15s por lance (você pode mudar na aba Relógio).
+                        cada lance! Ao ativar, já sugere 15s por lance.
                       </div>
                     </div>
                   </label>
@@ -222,7 +230,9 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
                       onChange={(e) => setKingOfTable(e.target.checked)}
                     />
                     <div>
-                      <strong>👑 Modo Rei da Mesa (Quem ganha fica — opcional 1v1)</strong>
+                      <strong>
+                        <BiIcon name="trophy" fill={kingOfTable} /> Modo Rei da Mesa (Quem ganha fica — 1v1)
+                      </strong>
                       <div className="muted-text text-sm">
                         Desativado por padrão. Quando ligado, quem perde vai para a fila da torcida e
                         o próximo espectador assume a cadeira automaticamente!
@@ -253,7 +263,9 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
               {/* Section 1: Base Time */}
               <div className="clock-section stack-sm">
                 <div className="section-title-row">
-                  <h3>⏱️ Tempo por jogador</h3>
+                  <h3>
+                    <BiIcon name="clock" fill /> Tempo por jogador
+                  </h3>
                   <span className="badge-accent">{formatTimeControlLabel(currentTc)}</span>
                 </div>
 
@@ -286,7 +298,13 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
                   }`}
                   onClick={selectShotClock15s}
                 >
-                  <strong>⚡ 15s por lance (Shot Clock · ideal pro 3v3!)</strong>
+                  <strong>
+                    <BiIcon
+                      name="lightning-charge"
+                      fill={!unlimited && perMove && baseUnit === 'sec' && baseValue === 15}
+                    />{' '}
+                    15s por lance (Shot Clock · ideal pro 3v3!)
+                  </strong>
                 </button>
 
                 <div className="two-col">
@@ -299,7 +317,9 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
                       setCustomBaseOpen(false);
                     }}
                   >
-                    <strong>♾️ Sem relógio</strong>
+                    <strong>
+                      <BiIcon name="infinity" /> Sem relógio
+                    </strong>
                   </button>
                   <button
                     type="button"
@@ -309,7 +329,9 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
                       setCustomBaseOpen(true);
                     }}
                   >
-                    <strong>🎛️ Personalizar tempo</strong>
+                    <strong>
+                      <BiIcon name="sliders" /> Personalizar tempo
+                    </strong>
                   </button>
                 </div>
 
@@ -324,7 +346,9 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
                       }}
                     />
                     <div>
-                      <strong>⚡ Tempo por lance (Shot Clock)</strong>
+                      <strong>
+                        <BiIcon name="lightning-charge" fill={perMove} /> Tempo por lance (Shot Clock)
+                      </strong>
                       <div className="muted-text text-sm">
                         O relógio reseta para {baseValue} {baseUnit === 'min' ? 'min' : 'seg'} a cada
                         jogada! Se acabar na sua vez, o time perde no tempo.

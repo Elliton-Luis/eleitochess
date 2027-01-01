@@ -1,5 +1,6 @@
 import React from 'react';
 import type { AnnotationColor, AnnotationsState } from '@eleitochess/shared';
+import { BiIcon } from './BiIcon.tsx';
 
 const COLOR_OPTIONS: Array<{ id: AnnotationColor; label: string; varName: string }> = [
   { id: 'red', label: 'Vermelho', varName: 'var(--arrow-red, #ef4444)' },
@@ -67,14 +68,15 @@ export const AnnotationControlBar: React.FC<AnnotationControlBarProps> = ({
               onClick={onToggleDrawLockAll}
               title="Travar setas automaticamente ao desenhar"
             >
-              🔒 {drawLockAll ? 'Travar ON' : 'Temp'}
+              <BiIcon name={drawLockAll ? 'lock' : 'unlock'} fill={drawLockAll} />{' '}
+              {drawLockAll ? 'Travar ON' : 'Temp'}
             </button>
             <button
               type="button"
               className="btn btn-secondary btn-xs"
               onClick={onExitDrawMode}
             >
-              ✓ Sair desenho
+              <BiIcon name="check-circle" fill /> Sair desenho
             </button>
           </div>
         )}
@@ -87,7 +89,7 @@ export const AnnotationControlBar: React.FC<AnnotationControlBarProps> = ({
               onClick={onUndoAnnotation}
               title="Voltar 1 seta (ou última marcação)"
             >
-              ↶ Voltar seta
+              <BiIcon name="arrow-counterclockwise" /> Voltar seta
             </button>
 
             <button
@@ -100,7 +102,7 @@ export const AnnotationControlBar: React.FC<AnnotationControlBarProps> = ({
               title="Remover todas as setas e marcações do tabuleiro"
             >
               <span className="big-x-glyph" aria-hidden="true">
-                ✕
+                <BiIcon name="x-lg" />
               </span>
               <span>Limpar {arrowCount > 0 && markerCount > 0 ? 'setas e casas' : arrowCount > 0 ? 'setas' : 'marcações'}</span>
             </button>
@@ -115,7 +117,7 @@ export const AnnotationControlBar: React.FC<AnnotationControlBarProps> = ({
             title="Desativar modo de setas e marcações"
           >
             <span className="big-x-glyph" aria-hidden="true">
-              ✕
+              <BiIcon name="x-lg" />
             </span>
             <span>Desativar setas</span>
           </button>

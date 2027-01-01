@@ -35,6 +35,7 @@ import {
 import { ChessBoard } from '../board/ChessBoard.tsx';
 import { ChessPieceSvg } from '../board/pieces.tsx';
 import { AnnotationControlBar } from '../components/AnnotationControlBar.tsx';
+import { BiIcon } from '../components/BiIcon.tsx';
 import { GameEndOverlay } from '../components/GameEndOverlay.tsx';
 import { SandboxBanner } from '../components/SandboxBanner.tsx';
 import { ShareCardModal } from '../components/ShareCardModal.tsx';
@@ -630,7 +631,7 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
             className="btn btn-secondary btn-xs"
             onClick={() => setShowConfigModal(true)}
           >
-            ⚙️ <span className="hide-xs">Modo & Tempo</span>
+            <BiIcon name="sliders" /> <span className="hide-xs">Modo &amp; Tempo</span>
           </button>
           <button
             type="button"
@@ -638,7 +639,7 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
             onClick={() => setShowMoreMenu((v) => !v)}
             aria-label="Menu"
           >
-            ⋮
+            <BiIcon name="three-dots-vertical" />
           </button>
           {showMoreMenu && (
             <>
@@ -651,7 +652,7 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
                     onOpenThemes();
                   }}
                 >
-                  🎨 Temas, Peças & Sons
+                  <BiIcon name="palette" /> Temas, Peças &amp; Sons
                 </button>
                 <button
                   type="button"
@@ -660,7 +661,7 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
                     onOpenHistory();
                   }}
                 >
-                  📜 Histórico & Replay
+                  <BiIcon name="clock-history" /> Histórico &amp; Replay
                 </button>
                 <button
                   type="button"
@@ -669,7 +670,7 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
                     onOpenHelp();
                   }}
                 >
-                  ❓ Guia Rápido
+                  <BiIcon name="question-circle" /> Guia Rápido
                 </button>
                 <button
                   type="button"
@@ -680,7 +681,8 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
                     setShowMoreMenu(false);
                   }}
                 >
-                  {sfxMuted ? '🔊 Ativar sons' : '🔇 Mutar sons'}
+                  <BiIcon name={sfxMuted ? 'volume-up' : 'volume-mute'} fill={!sfxMuted} />{' '}
+                  {sfxMuted ? 'Ativar sons' : 'Mutar sons'}
                 </button>
               </div>
             </>
@@ -731,7 +733,8 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
           {isPlaying && config.modeId === 'fog-of-war' && (
             <div className="fog-active-banner">
               <span>
-                🌫️ <strong>Xadrez Neblina</strong> — você só vê casas alcançáveis pelas suas peças!
+                <BiIcon name="cloud-fog2" fill /> <strong>Xadrez Neblina</strong> — você só vê casas
+                alcançáveis pelas suas peças!
               </span>
             </div>
           )}
@@ -739,9 +742,13 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
           {isPlaying && (
             <div className="mobile-lock-bar">
               <span>
+                <BiIcon
+                  name={devicePrefs.boardScrollLock && !mobileLockPaused ? 'lock' : 'unlock'}
+                  fill={devicePrefs.boardScrollLock && !mobileLockPaused}
+                />{' '}
                 {devicePrefs.boardScrollLock && !mobileLockPaused
-                  ? '🔒 Tela travada (zero missclick)'
-                  : '🔓 Tela livre para rolar'}
+                  ? 'Tela travada (zero missclick)'
+                  : 'Tela livre para rolar'}
               </span>
               <button
                 type="button"
@@ -756,7 +763,11 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
                   }
                 }}
               >
-                {devicePrefs.boardScrollLock && !mobileLockPaused ? '🔓 Destravar' : '🔒 Travar tela'}
+                <BiIcon
+                  name={devicePrefs.boardScrollLock && !mobileLockPaused ? 'unlock' : 'lock'}
+                  fill={!(devicePrefs.boardScrollLock && !mobileLockPaused)}
+                />{' '}
+                {devicePrefs.boardScrollLock && !mobileLockPaused ? 'Destravar' : 'Travar'}
               </button>
             </div>
           )}
@@ -893,14 +904,14 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
               disabled={moves.length === 0 || botThinking}
               onClick={handleUndo}
             >
-              ↩️ Voltar
+              <BiIcon name="arrow-counterclockwise" /> Voltar
             </button>
             <button
               type="button"
               className={`btn btn-xs ${drawMode ? 'btn-primary' : 'btn-secondary'}`}
               onClick={() => setDrawMode((v) => !v)}
             >
-              ✏️ {drawMode ? 'Desenhando' : 'Setas'}
+              <BiIcon name="pencil" fill={drawMode} /> {drawMode ? 'Desenhando' : 'Setas'}
             </button>
             <button
               type="button"
@@ -917,7 +928,7 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
                 )
               }
             >
-              🔄 {orientation === 'side' ? '90°' : 'Girar'}
+              <BiIcon name="arrow-repeat" /> {orientation === 'side' ? '90°' : 'Girar'}
             </button>
             {isPlaying && (
               <button
@@ -926,7 +937,8 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
                 onClick={handleResignLocal}
                 title="Desistir da partida e liberar a Análise Completa"
               >
-                {confirmResign ? '⚠️ Confirmar?' : '🏳️ Desistir'}
+                <BiIcon name={confirmResign ? 'exclamation-triangle' : 'flag'} fill={confirmResign} />{' '}
+                {confirmResign ? 'Confirmar?' : 'Desistir'}
               </button>
             )}
             <button type="button" className="btn btn-primary btn-xs" onClick={() => resetGame()}>

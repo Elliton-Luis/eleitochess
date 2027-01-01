@@ -196,7 +196,7 @@ export const PATTERN_FINISH_PUZZLES: ReadonlyArray<ChessPuzzle> = [
   {
     id: 'pat-smothered-philidor',
     category: 'patterns',
-    title: '🐴 Smothered Mate (Legado de Philidor)',
+    title: 'Smothered Mate (Legado de Philidor)',
     subtitle: 'O mate mais famoso do xadrez: sacrifício de Dama + Mate Afogado!',
     difficulty: 'Difícil',
     themes: ['Smothered Mate', 'Sacrifício de Dama', 'Xeque Duplo'],
@@ -210,7 +210,7 @@ export const PATTERN_FINISH_PUZZLES: ReadonlyArray<ChessPuzzle> = [
   {
     id: 'pat-smothered-quick',
     category: 'patterns',
-    title: '🐴 Smothered Mate (Sacrifício Direto em 2)',
+    title: 'Smothered Mate (Sacrifício Direto em 2)',
     subtitle: 'Sacrifique a Dama para trancar o Rei e finalizar de Cavalo!',
     difficulty: 'Médio',
     themes: ['Smothered Mate', 'Mate em 2'],
@@ -224,7 +224,7 @@ export const PATTERN_FINISH_PUZZLES: ReadonlyArray<ChessPuzzle> = [
   {
     id: 'pat-anastasia-forced',
     category: 'patterns',
-    title: '⚔️ Mate de Anastásia em 2',
+    title: 'Mate de Anastásia em 2',
     subtitle: 'Cavalo em e7 corta g8 e g6 — sacrifique a Dama em h7!',
     difficulty: 'Médio',
     themes: ['Mate de Anastásia', 'Sacrifício de Dama'],
@@ -238,7 +238,7 @@ export const PATTERN_FINISH_PUZZLES: ReadonlyArray<ChessPuzzle> = [
   {
     id: 'pat-opera',
     category: 'patterns',
-    title: '🎭 Mate da Ópera (Paul Morphy)',
+    title: 'Mate da Ópera (Paul Morphy)',
     subtitle: 'Sacrifício de Dama para abrir a coluna d para a Torre!',
     difficulty: 'Médio',
     themes: ['Mate da Ópera', 'Desvio'],
@@ -252,7 +252,7 @@ export const PATTERN_FINISH_PUZZLES: ReadonlyArray<ChessPuzzle> = [
   {
     id: 'pat-arabian-pure',
     category: 'patterns',
-    title: '🏜️ Mate Árabe Forçado',
+    title: 'Mate Árabe Forçado',
     subtitle: 'Torre e Cavalo cercam o Rei na quina do tabuleiro.',
     difficulty: 'Médio',
     themes: ['Mate Árabe', 'Torre + Cavalo'],
@@ -265,7 +265,7 @@ export const PATTERN_FINISH_PUZZLES: ReadonlyArray<ChessPuzzle> = [
   {
     id: 'pat-damiano',
     category: 'patterns',
-    title: '👑 Mate de Damiano em 2',
+    title: 'Mate de Damiano em 2',
     subtitle: 'Dama apoiada pelo peão em f6 força mate inevitável em g7!',
     difficulty: 'Difícil',
     themes: ['Mate de Damiano', 'Peão Avançado'],
@@ -278,7 +278,7 @@ export const PATTERN_FINISH_PUZZLES: ReadonlyArray<ChessPuzzle> = [
   {
     id: 'pat-boden',
     category: 'patterns',
-    title: '✝️ Mate de Boden (Dois Bispos Cruzados)',
+    title: 'Mate de Boden (Dois Bispos Cruzados)',
     subtitle: 'Sacrifique a Dama em c6 para deixar os dois Bispos em X fatal!',
     difficulty: 'Difícil',
     themes: ['Mate de Boden', 'Dois Bispos', 'Sacrifício de Dama'],
@@ -336,7 +336,7 @@ export const ALL_THERES_MATE_PUZZLES: ReadonlyArray<ChessPuzzle> = [
 export const HARD_DAILY_FALLBACK: ChessPuzzle = {
   id: 'daily-hard-fallback',
   category: 'patterns',
-  title: '🔥 Desafio Difícil (Legado de Philidor)',
+  title: 'Desafio Difícil (Legado de Philidor)',
   subtitle: 'Sequência forçada de 4 lances com sacrifício de Dama e Smothered Mate!',
   difficulty: 'Mestre (~2150)',
   rating: 2150,
@@ -355,7 +355,7 @@ export const HARD_DAILY_FALLBACK: ChessPuzzle = {
 export const OPENING_LESSONS: ReadonlyArray<OpeningLesson> = [
   {
     id: 'op-alien-gambit',
-    name: '👽 Alien Gambit (vs Caro-Kann)',
+    name: 'Alien Gambit (vs Caro-Kann)',
     tag: 'Ataque Selvagem · Brancas',
     playerColor: 'w',
     description:
@@ -388,7 +388,7 @@ export const OPENING_LESSONS: ReadonlyArray<OpeningLesson> = [
   },
   {
     id: 'op-caro-kann',
-    name: '🛡️ Defesa Caro-Kann Clássica',
+    name: 'Defesa Caro-Kann Clássica',
     tag: 'Sólida & Estratégica · Pretas',
     playerColor: 'b',
     description:
@@ -417,7 +417,7 @@ export const OPENING_LESSONS: ReadonlyArray<OpeningLesson> = [
   },
   {
     id: 'op-fried-liver',
-    name: '🔥 Ataque Fígado Frito (Fried Liver)',
+    name: 'Ataque Fígado Frito (Fried Liver)',
     tag: 'Tática Mortal · Brancas',
     playerColor: 'w',
     description:
@@ -444,7 +444,7 @@ export const OPENING_LESSONS: ReadonlyArray<OpeningLesson> = [
   },
   {
     id: 'op-london',
-    name: '🏰 Sistema Londres (Pirâmide)',
+    name: 'Sistema Londres (Pirâmide)',
     tag: 'Fácil de Aprender · Brancas',
     playerColor: 'w',
     description:
@@ -466,7 +466,7 @@ export const OPENING_LESSONS: ReadonlyArray<OpeningLesson> = [
   },
   {
     id: 'op-anti-scholar',
-    name: '🛡️ Destruindo o Mate do Pastor',
+    name: 'Destruindo o Mate do Pastor',
     tag: 'Defesa Essencial · Pretas',
     playerColor: 'b',
     description:
@@ -485,7 +485,7 @@ export const OPENING_LESSONS: ReadonlyArray<OpeningLesson> = [
   },
   {
     id: 'op-queens-gambit',
-    name: '👑 Gambito da Dama',
+    name: 'Gambito da Dama',
     tag: 'Clássico Estratégico · Brancas',
     playerColor: 'w',
     description:
@@ -509,7 +509,7 @@ export const OPENING_LESSONS: ReadonlyArray<OpeningLesson> = [
 export const ENDGAME_SCENARIOS: ReadonlyArray<EndgameScenario> = [
   {
     id: 'eg-queen-mate',
-    name: '👑 Final: Rei + Dama vs Rei',
+    name: 'Final: Rei + Dama vs Rei',
     difficulty: 'Essencial',
     fen: '8/8/4k3/8/8/2Q5/8/4K3 w - - 0 1',
     playerColor: 'w',
@@ -518,7 +518,7 @@ export const ENDGAME_SCENARIOS: ReadonlyArray<EndgameScenario> = [
   },
   {
     id: 'eg-rook-mate',
-    name: '🏰 Final: Rei + Torre vs Rei',
+    name: 'Final: Rei + Torre vs Rei',
     difficulty: 'Fundamental',
     fen: '8/8/3k4/8/8/8/1R6/4K3 w - - 0 1',
     playerColor: 'w',
@@ -527,7 +527,7 @@ export const ENDGAME_SCENARIOS: ReadonlyArray<EndgameScenario> = [
   },
   {
     id: 'eg-passed-pawn',
-    name: '♟️ Final de Peão Passado (Oposição)',
+    name: 'Final de Peão Passado (Oposição)',
     difficulty: 'Intermediário',
     fen: '8/5k2/8/4KP2/8/8/8/8 w - - 0 1',
     playerColor: 'w',
@@ -536,7 +536,7 @@ export const ENDGAME_SCENARIOS: ReadonlyArray<EndgameScenario> = [
   },
   {
     id: 'eg-two-rooks',
-    name: '🪜 Mate da Escadinha (2 Torres)',
+    name: 'Mate da Escadinha (2 Torres)',
     difficulty: 'Iniciante',
     fen: '8/8/8/4k3/8/8/R6R/4K3 w - - 0 1',
     playerColor: 'w',
@@ -545,7 +545,7 @@ export const ENDGAME_SCENARIOS: ReadonlyArray<EndgameScenario> = [
   },
   {
     id: 'eg-mid-exchange',
-    name: '⚔️ Meio-Jogo Ganho (Torre vs Bispo)',
+    name: 'Meio-Jogo Ganho (Torre vs Bispo)',
     difficulty: 'Intermediário',
     fen: '3r2k1/pp3ppp/2n1b3/3p4/3P4/2N2N2/PP3PPP/2RR2K1 w - - 0 18',
     playerColor: 'w',
@@ -554,7 +554,7 @@ export const ENDGAME_SCENARIOS: ReadonlyArray<EndgameScenario> = [
   },
   {
     id: 'eg-attack-convert',
-    name: '🔥 Finalização de Ataque (Meio-Jogo)',
+    name: 'Finalização de Ataque (Meio-Jogo)',
     difficulty: 'Difícil',
     fen: 'r4rk1/ppp2ppp/2n5/3q4/3P2b1/2PB1N2/PP3PPP/R2QR1K1 w - - 0 13',
     playerColor: 'w',
@@ -631,7 +631,7 @@ export async function fetchDailyLichessPuzzle(): Promise<{
       puzzle: {
         id: `lichess-daily-${data.puzzle?.id ?? 'today'}`,
         category: 'patterns',
-        title: `📅 Desafio do Dia Lichess (#${data.puzzle?.id ?? 'hoje'})`,
+        title: `Desafio do Dia Lichess (#${data.puzzle?.id ?? 'hoje'})`,
         subtitle: `Puzzle oficial ao vivo — Rating ${rating} (Difícil!)`,
         difficulty: rating >= 2000 ? `Mestre (${rating})` : `Difícil (${rating})`,
         rating,

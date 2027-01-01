@@ -1,5 +1,6 @@
 import React from 'react';
 import type { SandboxMove } from '../hooks/useSandboxMoves.ts';
+import { BiIcon } from './BiIcon.tsx';
 
 interface SandboxBannerProps {
   sandboxMoves: SandboxMove[];
@@ -22,7 +23,9 @@ export const SandboxBanner: React.FC<SandboxBannerProps> = ({
     <div className="sandbox-test-banner" role="status">
       <div className="sandbox-banner-top">
         <div className="sandbox-badge-group">
-          <span className="sandbox-pill">🧪 MODO TESTE</span>
+          <span className="sandbox-pill">
+            <BiIcon name="compass" fill /> MODO TESTE
+          </span>
           <span className="sandbox-subtext">
             Simulação temporária · <strong>não fica salva</strong>
           </span>
@@ -34,7 +37,7 @@ export const SandboxBanner: React.FC<SandboxBannerProps> = ({
             onClick={onUndo}
             title="Desfazer último lance de teste"
           >
-            ↶ Voltar
+            <BiIcon name="arrow-counterclockwise" /> Voltar
           </button>
           <button
             type="button"
@@ -42,7 +45,7 @@ export const SandboxBanner: React.FC<SandboxBannerProps> = ({
             onClick={onExit}
             title="Sair do Modo Teste e voltar à partida real"
           >
-            ✕ Sair do teste
+            <BiIcon name="x-lg" /> Sair do teste
           </button>
         </div>
       </div>

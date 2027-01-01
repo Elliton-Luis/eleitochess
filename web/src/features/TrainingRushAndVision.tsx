@@ -12,6 +12,7 @@ import {
 } from '@eleitochess/shared';
 import { ChessBoard } from '../board/ChessBoard.tsx';
 import { ChessPieceSvg } from '../board/pieces.tsx';
+import { BiIcon } from '../components/BiIcon.tsx';
 import {
   AI_OPENING_IDEA_CHIPS,
   AI_PUZZLE_IDEA_CHIPS,
@@ -234,26 +235,43 @@ export const PuzzleRushPanel: React.FC<PuzzleRushPanelProps> = ({ theme, pool })
       <section className="board-column">
         <div className={`rush-hud-bar ${flash === 'ok' ? 'flash-ok' : flash === 'bad' ? 'flash-bad' : ''}`}>
           <div className="rush-stat-pill">
-            <span>⚡ Pontos</span>
+            <span>
+              <BiIcon name="lightning-charge" fill={score > 0} /> Pontos
+            </span>
             <strong className="mono">{score}</strong>
           </div>
           <div className="rush-stat-pill">
             <span>Vidas</span>
-            <strong>{'❤️'.repeat(lives)}{'🖤'.repeat(Math.max(0, 3 - lives))}</strong>
+            <strong style={{ display: 'inline-flex', gap: 3 }}>
+              {[0, 1, 2].map((idx) => (
+                <BiIcon
+                  key={idx}
+                  name="heart"
+                  fill={idx < lives}
+                  style={{ color: idx < lives ? '#ef4444' : 'rgba(255,255,255,0.28)' }}
+                />
+              ))}
+            </strong>
           </div>
           {mode === '3min' ? (
             <div className={`rush-stat-pill ${phase === 'running' && timeLeftSec <= 15 ? 'urgent-clock' : ''}`}>
-              <span>⏱️ Tempo</span>
+              <span>
+                <BiIcon name="clock" fill={phase === 'running'} /> Tempo
+              </span>
               <strong className="mono">{mm}:{ss}</strong>
             </div>
           ) : (
             <div className="rush-stat-pill">
-              <span>♾️ Modo</span>
+              <span>
+                <BiIcon name="infinity" /> Modo
+              </span>
               <strong>Sobrevivência</strong>
             </div>
           )}
           <div className="rush-stat-pill">
-            <span>🔥 Combo</span>
+            <span>
+              <BiIcon name="fire" /> Combo
+            </span>
             <strong className="mono">{combo}x</strong>
           </div>
         </div>
@@ -287,7 +305,9 @@ export const PuzzleRushPanel: React.FC<PuzzleRushPanelProps> = ({ theme, pool })
               <div className="rush-overlay-card stack-sm">
                 {phase === 'idle' ? (
                   <>
-                    <h2>⚡ Puzzle Rush</h2>
+                    <h2>
+                      <BiIcon name="lightning-charge" fill /> Puzzle Rush
+                    </h2>
                     <p className="muted-text text-sm">
                       Resolva o máximo de mates e golpes táticos seguidos com <strong>3 vidas</strong>!
                     </p>
@@ -297,24 +317,27 @@ export const PuzzleRushPanel: React.FC<PuzzleRushPanelProps> = ({ theme, pool })
                         className="btn btn-primary"
                         onClick={() => startRun('3min')}
                       >
-                        ⏱️ Corrida 3 Minutos
+                        <BiIcon name="clock" fill /> Corrida 3 Minutos
                       </button>
                       <button
                         type="button"
                         className="btn btn-secondary"
                         onClick={() => startRun('survival')}
                       >
-                        ♾️ Sobrevivência (sem tempo)
+                        <BiIcon name="infinity" /> Sobrevivência
                       </button>
                     </div>
                   </>
                 ) : (
                   <>
-                    <h2>🏁 Fim da Corrida!</h2>
+                    <h2>
+                      <BiIcon name="flag" fill /> Fim da Corrida!
+                    </h2>
                     <div className="rush-final-score mono">{score}</div>
                     <small className="muted-text">
-                      🏆 Recorde ({mode === '3min' ? '3 min' : 'Sobrevivência'}):{' '}
-                      <strong>{bestForMode}</strong> · 🔥 Maior combo: <strong>{maxCombo}x</strong>
+                      <BiIcon name="trophy" fill /> Recorde ({mode === '3min' ? '3 min' : 'Sobrevivência'}):{' '}
+                      <strong>{bestForMode}</strong> · <BiIcon name="fire" /> Maior combo:{' '}
+                      <strong>{maxCombo}x</strong>
                     </small>
                     <div className="row-wrap gap-xs" style={{ justifyContent: 'center' }}>
                       <button
@@ -322,7 +345,7 @@ export const PuzzleRushPanel: React.FC<PuzzleRushPanelProps> = ({ theme, pool })
                         className="btn btn-primary btn-sm"
                         onClick={() => startRun(mode)}
                       >
-                        🔁 Jogar de Novo
+                        <BiIcon name="arrow-repeat" /> Jogar de Novo
                       </button>
                       <button
                         type="button"
@@ -337,7 +360,7 @@ export const PuzzleRushPanel: React.FC<PuzzleRushPanelProps> = ({ theme, pool })
                           })
                         }
                       >
-                        📸 Baixar Card PNG
+                        <BiIcon name="camera" fill /> Baixar Card PNG
                       </button>
                     </div>
                   </>
@@ -350,14 +373,20 @@ export const PuzzleRushPanel: React.FC<PuzzleRushPanelProps> = ({ theme, pool })
 
       <aside className="stack-sm">
         <div className="panel-card stack-md">
-          <h3>🏆 Seus Recordes no Rush</h3>
+          <h3>
+            <BiIcon name="trophy" fill /> Seus Recordes no Rush
+          </h3>
           <div className="review-acc-grid">
             <div className="review-acc-box">
-              <small className="muted-text">⏱️ Corrida 3 Min</small>
+              <small className="muted-text">
+                <BiIcon name="clock" /> Corrida 3 Min
+              </small>
               <strong style={{ fontSize: '1.35rem' }}>{records.best3Min}</strong>
             </div>
             <div className="review-acc-box">
-              <small className="muted-text">♾️ Sobrevivência</small>
+              <small className="muted-text">
+                <BiIcon name="infinity" /> Sobrevivência
+              </small>
               <strong style={{ fontSize: '1.35rem' }}>{records.bestSurvival}</strong>
             </div>
           </div>
@@ -370,7 +399,7 @@ export const PuzzleRushPanel: React.FC<PuzzleRushPanelProps> = ({ theme, pool })
               className="btn btn-danger-ghost btn-sm"
               onClick={() => finishRun(score, mode)}
             >
-              🛑 Encerrar corrida agora
+              <BiIcon name="stop-circle" fill /> Encerrar corrida
             </button>
           )}
         </div>
@@ -505,15 +534,21 @@ export const BoardVisionPanel: React.FC<BoardVisionPanelProps> = ({ theme }) => 
       <section className="board-column">
         <div className="rush-hud-bar">
           <div className="rush-stat-pill">
-            <span>🎯 Acertos</span>
+            <span>
+              <BiIcon name="bullseye" /> Acertos
+            </span>
             <strong className="mono">{score}</strong>
           </div>
           <div className={`rush-stat-pill ${phase === 'running' && timeLeft <= 5 ? 'urgent-clock' : ''}`}>
-            <span>⏱️ Restante</span>
+            <span>
+              <BiIcon name="clock" fill={phase === 'running'} /> Restante
+            </span>
             <strong className="mono">{timeLeft}s</strong>
           </div>
           <div className="rush-stat-pill">
-            <span>📊 Precisão</span>
+            <span>
+              <BiIcon name="bar-chart" fill /> Precisão
+            </span>
             <strong className="mono">{accuracy}%</strong>
           </div>
         </div>
@@ -528,7 +563,9 @@ export const BoardVisionPanel: React.FC<BoardVisionPanelProps> = ({ theme }) => 
               </div>
             ) : (
               <div className="stack-xs" style={{ textAlign: 'center' }}>
-                <strong>👀 {activeHanging.prompt}</strong>
+                <strong>
+                  <BiIcon name="eye" fill /> {activeHanging.prompt}
+                </strong>
                 <small className="muted-text">
                   Jogando de {activeHanging.viewerColor === 'w' ? 'Brancas' : 'Pretas'}
                 </small>
@@ -536,9 +573,15 @@ export const BoardVisionPanel: React.FC<BoardVisionPanelProps> = ({ theme }) => 
             )
           ) : (
             <strong>
-              {phase === 'idle'
-                ? '👁️ Treino de Visão 30s — escolha o modo e clique em Começar!'
-                : `🏁 Tempo esgotado! ${score} acertos (${accuracy}% precisão)`}
+              {phase === 'idle' ? (
+                <>
+                  <BiIcon name="eye" /> Treino de Visão 30s — escolha o modo e comece!
+                </>
+              ) : (
+                <>
+                  <BiIcon name="flag" fill /> Tempo esgotado! {score} acertos ({accuracy}% precisão)
+                </>
+              )}
             </strong>
           )}
         </div>
@@ -587,7 +630,10 @@ export const BoardVisionPanel: React.FC<BoardVisionPanelProps> = ({ theme }) => 
           {phase !== 'running' && (
             <div className="rush-board-overlay">
               <div className="rush-overlay-card stack-sm">
-                <h2>{phase === 'idle' ? '👁️ Visão de Tabuleiro 30s' : '🏁 Resultado (30s)'}</h2>
+                <h2>
+                  <BiIcon name={phase === 'idle' ? 'eye' : 'flag'} fill />{' '}
+                  {phase === 'idle' ? 'Visão de Tabuleiro 30s' : 'Resultado (30s)'}
+                </h2>
                 {phase === 'finished' && (
                   <div className="rush-final-score mono">{score}</div>
                 )}
@@ -604,14 +650,14 @@ export const BoardVisionPanel: React.FC<BoardVisionPanelProps> = ({ theme }) => 
                     className="btn btn-primary btn-sm"
                     onClick={() => startVision('coords')}
                   >
-                    🎯 Coordenadas (30s)
+                    <BiIcon name="bullseye" /> Coordenadas (30s)
                   </button>
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
                     onClick={() => startVision('hanging')}
                   >
-                    👀 Peça Solta (30s)
+                    <BiIcon name="eye" /> Peça Solta (30s)
                   </button>
                 </div>
               </div>
@@ -622,14 +668,20 @@ export const BoardVisionPanel: React.FC<BoardVisionPanelProps> = ({ theme }) => 
 
       <aside className="stack-sm">
         <div className="panel-card stack-md">
-          <h3>⚙️ Opções de Visão</h3>
+          <h3>
+            <BiIcon name="sliders" /> Opções de Visão
+          </h3>
           <div className="review-acc-grid">
             <div className="review-acc-box">
-              <small className="muted-text">🎯 Recorde Coords</small>
+              <small className="muted-text">
+                <BiIcon name="bullseye" /> Recorde Coords
+              </small>
               <strong style={{ fontSize: '1.35rem' }}>{records.bestCoords}</strong>
             </div>
             <div className="review-acc-box">
-              <small className="muted-text">👀 Recorde Radar</small>
+              <small className="muted-text">
+                <BiIcon name="eye" /> Recorde Radar
+              </small>
               <strong style={{ fontSize: '1.35rem' }}>{records.bestHanging}</strong>
             </div>
           </div>
@@ -642,14 +694,14 @@ export const BoardVisionPanel: React.FC<BoardVisionPanelProps> = ({ theme }) => 
                 className={`chip-btn chip-xs ${perspective === 'white' ? 'active' : ''}`}
                 onClick={() => setPerspective('white')}
               >
-                ⬜ Brancas
+                <BiIcon name="square" fill className="side-sq-w" /> Brancas
               </button>
               <button
                 type="button"
                 className={`chip-btn chip-xs ${perspective === 'black' ? 'active' : ''}`}
                 onClick={() => setPerspective('black')}
               >
-                ⬛ Pretas
+                <BiIcon name="square" fill className="side-sq-b" /> Pretas
               </button>
             </div>
           </div>
@@ -755,9 +807,11 @@ export const AiTrainingPackModal: React.FC<AiTrainingPackModalProps> = ({
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card modal-wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2>🤖 Criar Puzzles & Aberturas com IA</h2>
+          <h2>
+            <BiIcon name="robot" /> Criar Puzzles &amp; Aberturas com IA
+          </h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar">
-            ✕
+            <BiIcon name="x-lg" />
           </button>
         </div>
 
@@ -771,7 +825,7 @@ export const AiTrainingPackModal: React.FC<AiTrainingPackModalProps> = ({
               setRawJson('');
             }}
           >
-            🧩 Pacote de Puzzles ({aiPuzzles.length})
+            <BiIcon name="puzzle" fill={kind === 'puzzles'} /> Pacote de Puzzles ({aiPuzzles.length})
           </button>
           <button
             type="button"
@@ -782,7 +836,7 @@ export const AiTrainingPackModal: React.FC<AiTrainingPackModalProps> = ({
               setRawJson('');
             }}
           >
-            📖 Abertura Personalizada ({aiOpenings.length})
+            <BiIcon name="book" fill={kind === 'opening'} /> Abertura Personalizada ({aiOpenings.length})
           </button>
         </div>
 
@@ -790,7 +844,7 @@ export const AiTrainingPackModal: React.FC<AiTrainingPackModalProps> = ({
           {msg && <div className="info-banner">{msg}</div>}
 
           <div className="section-block ai-step-card stack-sm">
-            <h3>1️⃣ Copie o Prompt Mestre pra sua IA</h3>
+            <h3>1. Copie o Prompt Mestre pra sua IA</h3>
             <small className="muted-text">
               Cada FEN e lance retornado pela IA é <strong>validado automaticamente no motor chess.js</strong> antes de entrar no seu treino!
             </small>
@@ -827,14 +881,15 @@ export const AiTrainingPackModal: React.FC<AiTrainingPackModalProps> = ({
                 className="btn btn-primary btn-sm flex-1"
                 onClick={() => void copyPrompt()}
               >
-                📋 Copiar Prompt Mestre pra IA
+                <BiIcon name="clipboard-check" fill /> Copiar Prompt Mestre pra IA
               </button>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={() => setShowPrompt((v) => !v)}
               >
-                {showPrompt ? '🙈 Esconder' : '👁️ Ver Prompt'}
+                <BiIcon name={showPrompt ? 'eye-slash' : 'eye'} />{' '}
+                {showPrompt ? 'Esconder' : 'Ver Prompt'}
               </button>
             </div>
 
@@ -843,7 +898,7 @@ export const AiTrainingPackModal: React.FC<AiTrainingPackModalProps> = ({
 
           <div className="section-block ai-step-card stack-sm">
             <div className="row-wrap align-center" style={{ justifyContent: 'space-between' }}>
-              <h3>2️⃣ Cole o JSON da IA e valide</h3>
+              <h3>2. Cole o JSON da IA e valide</h3>
               <button
                 type="button"
                 className="chip-btn chip-xs"
@@ -853,7 +908,8 @@ export const AiTrainingPackModal: React.FC<AiTrainingPackModalProps> = ({
                   )
                 }
               >
-                🎲 {kind === 'puzzles' ? 'Exemplo: 3 Mates de Torre' : 'Exemplo: Gambito Stafford'}
+                <BiIcon name="dice-5" />{' '}
+                {kind === 'puzzles' ? 'Exemplo: 3 Mates de Torre' : 'Exemplo: Gambito Stafford'}
               </button>
             </div>
 
@@ -872,7 +928,8 @@ export const AiTrainingPackModal: React.FC<AiTrainingPackModalProps> = ({
             {kind === 'puzzles' && parsedPuzzles && parsedPuzzles.ok && (
               <div className="ai-import-preview stack-xs">
                 <strong>
-                  ✅ {parsedPuzzles.puzzles.length} puzzle(s) 100% válidos no motor de xadrez!
+                  <BiIcon name="check-circle" fill /> {parsedPuzzles.puzzles.length} puzzle(s) 100%
+                  válidos no motor de xadrez!
                 </strong>
                 <div className="row-wrap gap-xs">
                   {parsedPuzzles.puzzles.map((p) => (
@@ -883,11 +940,12 @@ export const AiTrainingPackModal: React.FC<AiTrainingPackModalProps> = ({
                 </div>
                 {parsedPuzzles.rejected.length > 0 && (
                   <small style={{ color: '#fbbf24' }}>
-                    ⚠️ Ignorados por lance ilegal: {parsedPuzzles.rejected.join(' · ')}
+                    <BiIcon name="exclamation-triangle" fill /> Ignorados por lance ilegal:{' '}
+                    {parsedPuzzles.rejected.join(' · ')}
                   </small>
                 )}
                 <button type="button" className="btn btn-primary btn-sm" onClick={importNow}>
-                  💾 Salvar {parsedPuzzles.puzzles.length} Puzzle(s) no Navegador
+                  <BiIcon name="download" /> Salvar {parsedPuzzles.puzzles.length} Puzzle(s)
                 </button>
               </div>
             )}
@@ -899,11 +957,12 @@ export const AiTrainingPackModal: React.FC<AiTrainingPackModalProps> = ({
             {kind === 'opening' && parsedOpening && parsedOpening.ok && (
               <div className="ai-import-preview stack-xs">
                 <strong>
-                  ✅ Abertura válida: {parsedOpening.opening.name} ({parsedOpening.opening.steps.length} lances verificados!)
+                  <BiIcon name="check-circle" fill /> Abertura válida: {parsedOpening.opening.name}{' '}
+                  ({parsedOpening.opening.steps.length} lances verificados!)
                 </strong>
                 <small className="muted-text">{parsedOpening.opening.description}</small>
                 <button type="button" className="btn btn-primary btn-sm" onClick={importNow}>
-                  💾 Salvar Abertura na aba 📖 Aberturas
+                  <BiIcon name="download" /> Salvar Abertura
                 </button>
               </div>
             )}
@@ -912,7 +971,9 @@ export const AiTrainingPackModal: React.FC<AiTrainingPackModalProps> = ({
           {/* Saved custom library */}
           {kind === 'puzzles' && aiPuzzles.length > 0 && (
             <div className="section-block stack-xs">
-              <h3>📦 Meus Puzzles IA Salvos ({aiPuzzles.length})</h3>
+              <h3>
+                <BiIcon name="layers" fill /> Meus Puzzles IA Salvos ({aiPuzzles.length})
+              </h3>
               <div className="stack-xs">
                 {aiPuzzles.map((p) => (
                   <div key={p.id} className="history-item-row" style={{ cursor: 'default' }}>
@@ -926,7 +987,7 @@ export const AiTrainingPackModal: React.FC<AiTrainingPackModalProps> = ({
                       title="Remover"
                       onClick={() => onPuzzlesChanged(deleteAiPuzzle(p.id))}
                     >
-                      🗑️
+                      <BiIcon name="trash" />
                     </button>
                   </div>
                 ))}
@@ -936,7 +997,9 @@ export const AiTrainingPackModal: React.FC<AiTrainingPackModalProps> = ({
 
           {kind === 'opening' && aiOpenings.length > 0 && (
             <div className="section-block stack-xs">
-              <h3>📦 Minhas Aberturas IA Salvas ({aiOpenings.length})</h3>
+              <h3>
+                <BiIcon name="layers" fill /> Minhas Aberturas IA Salvas ({aiOpenings.length})
+              </h3>
               <div className="stack-xs">
                 {aiOpenings.map((op) => (
                   <div key={op.id} className="history-item-row" style={{ cursor: 'default' }}>
@@ -952,7 +1015,7 @@ export const AiTrainingPackModal: React.FC<AiTrainingPackModalProps> = ({
                       title="Remover"
                       onClick={() => onOpeningsChanged(deleteAiOpening(op.id))}
                     >
-                      🗑️
+                      <BiIcon name="trash" />
                     </button>
                   </div>
                 ))}

@@ -21,6 +21,7 @@ import {
 } from '@eleitochess/shared';
 import { ChessBoard } from '../board/ChessBoard.tsx';
 import { AnnotationControlBar } from '../components/AnnotationControlBar.tsx';
+import { BiIcon } from '../components/BiIcon.tsx';
 import { SandboxBanner } from '../components/SandboxBanner.tsx';
 import { ShareCardModal } from '../components/ShareCardModal.tsx';
 import { useSandboxMoves } from '../hooks/useSandboxMoves.ts';
@@ -197,9 +198,15 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
       >
         <div className="modal-header">
           <h2>
-            {sandbox.isActive
-              ? '🧪 Modo Teste no Histórico (Simulação)'
-              : `📜 Histórico, Replay & Stockfish (${matches.length})`}
+            {sandbox.isActive ? (
+              <>
+                <BiIcon name="compass" fill /> Modo Teste no Histórico (Simulação)
+              </>
+            ) : (
+              <>
+                <BiIcon name="clock-history" /> Histórico, Replay &amp; Stockfish ({matches.length})
+              </>
+            )}
           </h2>
           <div className="row-wrap gap-xs">
             {matches.length > 0 && (
@@ -217,11 +224,12 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                   setConfirmClear(false);
                 }}
               >
-                {confirmClear ? 'Confirmar limpar tudo?' : '🗑️ Limpar histórico'}
+                <BiIcon name="trash" fill={confirmClear} />{' '}
+                {confirmClear ? 'Confirmar limpar tudo?' : 'Limpar histórico'}
               </button>
             )}
             <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar">
-              ✕
+              <BiIcon name="x-lg" />
             </button>
           </div>
         </div>
@@ -229,7 +237,9 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
         <div className="modal-body">
           {matches.length === 0 ? (
             <div className="empty-state stack-sm">
-              <span className="empty-icon">♟️</span>
+              <span className="empty-icon">
+                <BiIcon name="clock-history" />
+              </span>
               <strong>Nenhuma partida concluída neste navegador ainda.</strong>
               <p className="muted-text text-sm">
                 Assim que uma partida terminar, ela aparecerá aqui com replay lance a lance, modo

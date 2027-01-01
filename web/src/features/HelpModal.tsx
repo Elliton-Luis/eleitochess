@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { BiIcon } from '../components/BiIcon.tsx';
 import {
   HELP_CATEGORIES,
   HELP_TOPICS,
@@ -345,13 +346,15 @@ export const HelpModal: React.FC<HelpModalProps> = ({ onClose }) => {
       <div className="modal-card modal-xl help-modal-shell" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div>
-            <h2 style={{ margin: 0 }}>❓ Guia Visual Completo — EleitoChess</h2>
+            <h2 style={{ margin: 0 }}>
+              <BiIcon name="question-circle" fill /> Guia Visual — EleitoChess
+            </h2>
             <small className="muted-text">
               Tudo o que o jogo faz explicado visualmente · pesquise por palavra-chave ou sinônimo
             </small>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar">
-            ✕
+            <BiIcon name="x-lg" />
           </button>
         </div>
 
@@ -360,7 +363,7 @@ export const HelpModal: React.FC<HelpModalProps> = ({ onClose }) => {
           <div className="help-search-panel stack-xs">
             <div className="help-search-input-wrap">
               <span className="help-search-icon" aria-hidden="true">
-                🔍
+                <BiIcon name="search" />
               </span>
               <input
                 type="search"

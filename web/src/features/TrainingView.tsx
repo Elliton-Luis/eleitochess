@@ -11,6 +11,7 @@ import {
   type PieceSymbol,
 } from '@eleitochess/shared';
 import { ChessBoard } from '../board/ChessBoard.tsx';
+import { BiIcon } from '../components/BiIcon.tsx';
 import { loadAiOpenings, loadAiPuzzles } from '../lib/aiTrainingPacks.ts';
 import { playChessSfx } from '../lib/sound.ts';
 import type { EleitoTheme } from '../lib/themes.ts';
@@ -405,10 +406,14 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
       <header className="topbar topbar-compact">
         <div className="topbar-left-tight">
           <button type="button" className="icon-btn icon-btn-sm" onClick={onGoHome} aria-label="Início">
-            ←
+            <BiIcon name="arrow-left" />
           </button>
-          <span className="room-code-pill nowrap-pill">🧩 Treino</span>
-          <span className="badge-accent nowrap-pill">🔥 {streak}</span>
+          <span className="room-code-pill nowrap-pill">
+            <BiIcon name="puzzle" fill /> Treino
+          </span>
+          <span className="badge-accent nowrap-pill">
+            <BiIcon name="fire" /> {streak}
+          </span>
         </div>
         <div className="topbar-actions">
           <button
@@ -417,13 +422,13 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
             onClick={() => setShowAiPackModal(true)}
             title="Copie um prompt pra IA gerar pacotes de puzzles ou aberturas personalizadas!"
           >
-            🤖 <span className="hide-xs">Criar com IA</span>
+            <BiIcon name="robot" /> <span className="hide-xs">Criar com IA</span>
           </button>
           <button type="button" className="btn btn-secondary btn-xs" onClick={onOpenThemes}>
-            🎨 <span className="hide-xs">Visual</span>
+            <BiIcon name="palette" /> <span className="hide-xs">Visual</span>
           </button>
           <button type="button" className="btn btn-secondary btn-xs" onClick={onOpenHelp}>
-            ❓ <span className="hide-xs">Ajuda</span>
+            <BiIcon name="question-circle" /> <span className="hide-xs">Ajuda</span>
           </button>
         </div>
       </header>
@@ -431,23 +436,23 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
       <div className="training-tabs-bar">
         {(
           [
-            ['daily', '📅 Dia'],
-            ['rush', '⚡ Rush 3m'],
-            ['vision', '👁️ Visão'],
-            ['mate1', '⚡ Mate 1'],
-            ['theres-mate', '🔥 Há Mate'],
-            ['patterns', '🎯 Padrões'],
-            ['openings', '📖 Aberturas'],
-            ['endgames', '🏁 Finais'],
-          ] as Array<[TrainingTab, string]>
-        ).map(([id, label]) => (
+            ['daily', 'calendar-event', 'Dia'],
+            ['rush', 'lightning-charge', 'Rush 3m'],
+            ['vision', 'eye', 'Visão'],
+            ['mate1', 'lightning', 'Mate 1'],
+            ['theres-mate', 'fire', 'Há Mate'],
+            ['patterns', 'bullseye', 'Padrões'],
+            ['openings', 'book', 'Aberturas'],
+            ['endgames', 'flag', 'Finais'],
+          ] as Array<[TrainingTab, string, string]>
+        ).map(([id, icon, label]) => (
           <button
             key={id}
             type="button"
             className={`training-tab-btn ${tab === id ? 'active' : ''}`}
             onClick={() => setTab(id)}
           >
-            {label}
+            <BiIcon name={icon} fill={tab === id} /> {label}
           </button>
         ))}
       </div>
@@ -459,7 +464,9 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
       ) : tab === 'endgames' ? (
         <main className="endgames-catalog-shell stack-md">
           <div className="panel-card stack-xs">
-            <h2 style={{ margin: 0 }}>🏁 Só Finais & Conversões (sem abertura!)</h2>
+            <h2 style={{ margin: 0 }}>
+              <BiIcon name="flag" fill /> Só Finais &amp; Conversões (sem abertura!)
+            </h2>
             <p className="muted-text text-sm" style={{ margin: 0 }}>
               Comece direto no final ou meio-jogo decisivo e treine converter a vitória até o
               xeque-mate contra o Stockfish!
@@ -477,14 +484,14 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                   {eg.description}
                 </p>
                 <div className="endgame-tip-box">
-                  💡 <strong>Dica:</strong> {eg.tip}
+                  <BiIcon name="lightbulb" fill /> <strong>Dica:</strong> {eg.tip}
                 </div>
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
                   onClick={() => onPlayPositionVsBot(eg.fen, eg.playerColor, eg.name)}
                 >
-                  ♟️ Jogar este Final vs Stockfish
+                  <BiIcon name="play" fill /> Jogar este Final vs Stockfish
                 </button>
               </div>
             ))}
@@ -534,7 +541,15 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
               }`}
             >
               <strong>
-                {openingDone ? '🎉 Abertura dominada!' : '🧠 Professor de Abertura:'}
+                {openingDone ? (
+                  <>
+                    <BiIcon name="trophy" fill /> Abertura dominada!
+                  </>
+                ) : (
+                  <>
+                    <BiIcon name="mortarboard" fill /> Professor de Abertura:
+                  </>
+                )}
               </strong>
               <p style={{ margin: '4px 0 0' }}>{openingNote}</p>
             </div>
@@ -545,14 +560,15 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                 className="btn btn-secondary btn-sm flex-1"
                 onClick={() => setOpeningShowArrow((v) => !v)}
               >
-                {openingShowArrow ? '🙈 Esconder seta guia' : '💡 Mostrar seta guia'}
+                <BiIcon name={openingShowArrow ? 'eye-slash' : 'lightbulb'} fill={!openingShowArrow} />{' '}
+                {openingShowArrow ? 'Esconder seta' : 'Mostrar seta'}
               </button>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={() => resetOpening(activeOpening)}
               >
-                🔄 Repetir
+                <BiIcon name="arrow-repeat" /> Repetir
               </button>
               <button
                 type="button"
@@ -561,7 +577,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                   onPlayPositionVsBot(openingFen, activeOpening.playerColor, activeOpening.name)
                 }
               >
-                🤖 Jogar daqui vs Bot
+                <BiIcon name="robot" /> Jogar daqui vs Bot
               </button>
             </div>
           </section>
@@ -569,13 +585,15 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
           <aside className="stack-sm">
             <div className="panel-card stack-sm">
               <div className="row-wrap align-center" style={{ justifyContent: 'space-between' }}>
-                <h3>📖 Escolha uma Abertura ({combinedOpenings.length})</h3>
+                <h3>
+                  <BiIcon name="book" fill /> Aberturas ({combinedOpenings.length})
+                </h3>
                 <button
                   type="button"
                   className="chip-btn chip-xs"
                   onClick={() => setShowAiPackModal(true)}
                 >
-                  + Criar com IA
+                  <BiIcon name="stars" /> Criar IA
                 </button>
               </div>
               <div className="stack-xs">
@@ -607,11 +625,19 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                   <span className="badge-subtle">{activePuzzle.difficulty}</span>
                   {tab === 'daily' && (
                     <span className="badge-accent">
-                      {dailySource === 'loading'
-                        ? '⏳ Lichess...'
-                        : dailySource === 'lichess'
-                          ? '🌐 Lichess Ao Vivo'
-                          : '⚡ Offline Mestre'}
+                      {dailySource === 'loading' ? (
+                        <>
+                          <BiIcon name="hourglass-split" /> Lichess...
+                        </>
+                      ) : dailySource === 'lichess' ? (
+                        <>
+                          <BiIcon name="globe2" /> Lichess Ao Vivo
+                        </>
+                      ) : (
+                        <>
+                          <BiIcon name="lightning-charge" fill /> Offline Mestre
+                        </>
+                      )}
                     </span>
                   )}
                 </div>
@@ -649,16 +675,26 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                 }`}
               >
                 <strong>
-                  {status === 'solved'
-                    ? '👑 Resolvido com maestria!'
-                    : activePuzzle.hideMoveCount
-                      ? `🔥 Há Mate! Sua vez de ${activePuzzle.playerColor === 'w' ? 'Brancas' : 'Pretas'}:`
-                      : `🎯 Sua vez de ${activePuzzle.playerColor === 'w' ? 'Brancas' : 'Pretas'}:`}
+                  {status === 'solved' ? (
+                    <>
+                      <BiIcon name="trophy" fill /> Resolvido com maestria!
+                    </>
+                  ) : activePuzzle.hideMoveCount ? (
+                    <>
+                      <BiIcon name="fire" /> Há Mate! Sua vez de{' '}
+                      {activePuzzle.playerColor === 'w' ? 'Brancas' : 'Pretas'}:
+                    </>
+                  ) : (
+                    <>
+                      <BiIcon name="bullseye" /> Sua vez de{' '}
+                      {activePuzzle.playerColor === 'w' ? 'Brancas' : 'Pretas'}:
+                    </>
+                  )}
                 </strong>
                 <p style={{ margin: '4px 0 0' }}>
                   {feedback ??
                     (showHintArrow
-                      ? `💡 Dica: ${activePuzzle.hint}`
+                      ? `Dica: ${activePuzzle.hint}`
                       : 'Calcule com atenção e faça o lance vencedor no tabuleiro!')}
                 </p>
               </div>
@@ -670,7 +706,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                     className="btn btn-secondary btn-sm flex-1"
                     onClick={() => setShowHintArrow(true)}
                   >
-                    💡 Mostrar Dica
+                    <BiIcon name="lightbulb" fill={showHintArrow} /> Dica
                   </button>
                 )}
                 <button
@@ -678,7 +714,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                   className="btn btn-secondary btn-sm"
                   onClick={() => resetPuzzleBoard(activePuzzle)}
                 >
-                  🔄 Recomeçar
+                  <BiIcon name="arrow-repeat" /> Recomeçar
                 </button>
                 {tab !== 'daily' && (
                   <button
@@ -686,7 +722,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                     className="btn btn-primary btn-sm flex-1"
                     onClick={nextPuzzleInTab}
                   >
-                    Próximo Puzzle →
+                    Próximo <BiIcon name="chevron-right" />
                   </button>
                 )}
                 <button
@@ -696,7 +732,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                     onPlayPositionVsBot(fen, activePuzzle.playerColor, activePuzzle.title)
                   }
                 >
-                  🤖 Jogar vs Bot
+                  <BiIcon name="robot" /> vs Bot
                 </button>
               </div>
             </section>
@@ -704,7 +740,9 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
             <aside className="stack-sm">
               {tab === 'daily' ? (
                 <div className="panel-card stack-sm">
-                  <h3>📅 Desafio Difícil do Dia</h3>
+                  <h3>
+                    <BiIcon name="calendar-event" fill /> Desafio Difícil do Dia
+                  </h3>
                   <p className="muted-text text-sm" style={{ margin: 0 }}>
                     Todo dia puxamos o desafio oficial de alto nível direto da API aberta do{' '}
                     <strong>Lichess</strong> (geralmente rating 1900–2400+). Se estiver sem
@@ -724,17 +762,28 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                     className="btn btn-secondary btn-sm"
                     onClick={() => setTab('patterns')}
                   >
-                    🎯 Ver mais Finalizações (Smothered Mate...)
+                    <BiIcon name="bullseye" /> Ver mais Finalizações
                   </button>
                 </div>
               ) : (
                 <div className="panel-card stack-sm">
                   <h3>
-                    {tab === 'mate1'
-                      ? `⚡ Mates em 1 (${mate1Idx + 1}/${MATE_IN_1_PUZZLES.length})`
-                      : tab === 'theres-mate'
-                        ? `🔥 Há Mate! (${theresIdx + 1}/${ALL_THERES_MATE_PUZZLES.length})`
-                        : `🎯 Finalizações & IA (${patternIdx + 1}/${combinedPatterns.length})`}
+                    {tab === 'mate1' ? (
+                      <>
+                        <BiIcon name="lightning" fill /> Mates em 1 ({mate1Idx + 1}/
+                        {MATE_IN_1_PUZZLES.length})
+                      </>
+                    ) : tab === 'theres-mate' ? (
+                      <>
+                        <BiIcon name="fire" /> Há Mate! ({theresIdx + 1}/
+                        {ALL_THERES_MATE_PUZZLES.length})
+                      </>
+                    ) : (
+                      <>
+                        <BiIcon name="bullseye" /> Finalizações &amp; IA ({patternIdx + 1}/
+                        {combinedPatterns.length})
+                      </>
+                    )}
                   </h3>
                   <div className="stack-xs">
                     {(tab === 'mate1'

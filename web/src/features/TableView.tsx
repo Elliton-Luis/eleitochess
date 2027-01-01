@@ -38,6 +38,7 @@ import {
 import { ChessBoard } from '../board/ChessBoard.tsx';
 import { ChessPieceSvg } from '../board/pieces.tsx';
 import { AnnotationControlBar } from '../components/AnnotationControlBar.tsx';
+import { BiIcon } from '../components/BiIcon.tsx';
 import { EleitoLogo } from '../components/Logo.tsx';
 import { GameEndOverlay } from '../components/GameEndOverlay.tsx';
 import { SandboxBanner } from '../components/SandboxBanner.tsx';
@@ -894,7 +895,7 @@ export const TableView: React.FC<TableViewProps> = ({
                   if (!targetSeat.connected) {
                     return (
                       <span className="conn-pill conn-offline" title="Desconectado / reconectando no 4G">
-                        🔴 Offline
+                        <BiIcon name="circle-fill" style={{ fontSize: '0.55rem' }} /> Offline
                       </span>
                     );
                   }
@@ -902,7 +903,7 @@ export const TableView: React.FC<TableViewProps> = ({
                   if (lat === null || lat === undefined) {
                     return (
                       <span className="conn-pill conn-good" title="Conectado">
-                        ● Online
+                        <BiIcon name="circle-fill" style={{ fontSize: '0.55rem' }} /> Online
                       </span>
                     );
                   }
@@ -910,7 +911,7 @@ export const TableView: React.FC<TableViewProps> = ({
                   const quality = lat <= 90 ? 'Conexão ótima' : lat <= 220 ? 'Conexão média' : 'Conexão lenta';
                   return (
                     <span className={`conn-pill ${cls}`} title={`${quality} (${lat}ms)`}>
-                      ● {lat}ms
+                      <BiIcon name="circle-fill" style={{ fontSize: '0.55rem' }} /> {lat}ms
                     </span>
                   );
                 })()}
@@ -927,10 +928,12 @@ export const TableView: React.FC<TableViewProps> = ({
                           isNextUp && isTurn ? 'is-live-mover' : isNextUp ? 'is-next-mover' : ''
                         }`}
                       >
-                        {isNextUp ? (isTurn ? '▶ ' : '• ') : ''}
+                        {isNextUp && isTurn ? <BiIcon name="play" fill /> : null}
                         {m.name}
                         {isMe ? ' (Você)' : ''}
-                        {roomState.status === 'lobby' ? (m.ready ? ' ✅' : ' ⏳') : ''}
+                        {roomState.status === 'lobby' ? (
+                          <BiIcon name={m.ready ? 'check-circle' : 'hourglass-split'} fill={m.ready} />
+                        ) : null}
                       </span>
                     );
                   })}
@@ -939,7 +942,8 @@ export const TableView: React.FC<TableViewProps> = ({
               {roomState.status === 'lobby' ? (
                 !isTeamRelay && (
                   <small className="muted-text">
-                    {seat.ready ? '✅ Pronto' : '⏳ Aguardando'}
+                    <BiIcon name={seat.ready ? 'check-circle' : 'hourglass-split'} fill={seat.ready} />{' '}
+                    {seat.ready ? 'Pronto' : 'Aguardando'}
                   </small>
                 )
               ) : (
@@ -962,13 +966,15 @@ export const TableView: React.FC<TableViewProps> = ({
               {roomState.status !== 'playing' ? (
                 mySeat ? (
                   <div className="row-wrap gap-xs align-center">
-                    <span className="muted-text text-sm">⏳ Aguardando rival</span>
+                    <span className="muted-text text-sm">
+                      <BiIcon name="hourglass-split" /> Aguardando rival
+                    </span>
                     <button
                       type="button"
                       className="btn btn-ghost btn-xs"
                       onClick={() => room.sit(color)}
                     >
-                      🔄 Trocar
+                      <BiIcon name="arrow-repeat" /> Trocar
                     </button>
                   </div>
                 ) : (
@@ -1133,7 +1139,9 @@ export const TableView: React.FC<TableViewProps> = ({
                 setDevicePrefs(next);
               }}
             />
-            <span>🛡️ Modo Anti-Missclick (confirmar lance)</span>
+            <span>
+              <BiIcon name="shield-check" fill={devicePrefs.confirmMove} /> Modo Anti-Missclick (confirmar lance)
+            </span>
           </label>
         </div>
       );
@@ -1144,10 +1152,12 @@ export const TableView: React.FC<TableViewProps> = ({
         {roomState.status === 'lobby' && (
           <>
             <div className="panel-header">
-              <h3>🪑 Preparação</h3>
+              <h3>
+                <BiIcon name="grid-3x3-gap" fill /> Preparação
+              </h3>
               <div className="row-wrap gap-xs align-center">
-                <span className="capacity-pill" title="Máximo 6 pessoas: 2 jogando e 4 assistindo">
-                  👥 {totalInRoom}/{MAX_ROOM_CAPACITY}
+                <span className="capacity-pill" title="Máximo 6 pessoas na sala">
+                  <BiIcon name="people" fill /> {totalInRoom}/{MAX_ROOM_CAPACITY}
                 </span>
                 {canEditConfig && (
                   <button
@@ -1155,7 +1165,7 @@ export const TableView: React.FC<TableViewProps> = ({
                     className="btn btn-secondary btn-xs"
                     onClick={() => setShowConfigModal(true)}
                   >
-                    ⚙️ Modo & Tempo
+                    <BiIcon name="sliders" /> Modo &amp; Tempo
                   </button>
                 )}
               </div>
@@ -1163,7 +1173,7 @@ export const TableView: React.FC<TableViewProps> = ({
 
             {roomState.config.kingOfTable && !isTeamRelay && (
               <div className="king-table-active-pill">
-                👑 <strong>Rei da Mesa ATIVO</strong> — quem ganha fica, quem perde vai para a fila!
+                <BiIcon name="trophy" fill /> <strong>Rei da Mesa ATIVO</strong> — quem ganha fica!
               </div>
             )}
 
@@ -1184,24 +1194,30 @@ export const TableView: React.FC<TableViewProps> = ({
                   )
                 }
               >
+                <BiIcon name="people" fill={isTeamRelay} />{' '}
                 {isTeamRelay
-                  ? '🤝 Revezamento 3v3 ATIVO (voltar pra 1v1)'
-                  : '🤝 Ativar Revezamento em Times (até 3v3 · ⚡ 15s/lance)'}
+                  ? 'Revezamento 3v3 ATIVO (voltar pra 1v1)'
+                  : 'Revezamento em Times (até 3v3 · 15s/lance)'}
               </button>
             )}
 
             {isTeamRelay && (
               <div className="relay-lobby-card stack-xs">
                 <div className="row-wrap align-center" style={{ justifyContent: 'space-between' }}>
-                  <strong>🤝 Times Revezamento (até 3v3)</strong>
-                  <span className="badge-subtle">Alterna jogador a cada lance!</span>
+                  <strong>
+                    <BiIcon name="people" fill /> Times Revezamento (até 3v3)
+                  </strong>
+                  <span className="badge-subtle">Alterna a cada lance</span>
                 </div>
                 <div className="two-col">
                   <div className="relay-team-box stack-xs">
-                    <small>⬜ Brancas ({whiteRoster.length}/3)</small>
+                    <small>
+                      <BiIcon name="square" fill className="side-sq-w" /> Brancas ({whiteRoster.length}/3)
+                    </small>
                     {whiteRoster.map((m, i) => (
                       <span key={m.clientId} className="relay-member-line">
-                        #{i + 1} {m.name} {m.ready ? '✅' : '⏳'}
+                        #{i + 1} {m.name}{' '}
+                        <BiIcon name={m.ready ? 'check-circle' : 'hourglass-split'} fill={m.ready} />
                       </span>
                     ))}
                     {whiteRoster.length < 3 && mySeat !== 'w' && (
@@ -1215,10 +1231,13 @@ export const TableView: React.FC<TableViewProps> = ({
                     )}
                   </div>
                   <div className="relay-team-box stack-xs">
-                    <small>⬛ Pretas ({blackRoster.length}/3)</small>
+                    <small>
+                      <BiIcon name="square" fill className="side-sq-b" /> Pretas ({blackRoster.length}/3)
+                    </small>
                     {blackRoster.map((m, i) => (
                       <span key={m.clientId} className="relay-member-line">
-                        #{i + 1} {m.name} {m.ready ? '✅' : '⏳'}
+                        #{i + 1} {m.name}{' '}
+                        <BiIcon name={m.ready ? 'check-circle' : 'hourglass-split'} fill={m.ready} />
                       </span>
                     ))}
                     {blackRoster.length < 3 && mySeat !== 'b' && (
@@ -1237,8 +1256,7 @@ export const TableView: React.FC<TableViewProps> = ({
 
             {!isTeamRelay && isStrictSpectator ? (
               <div className="spectator-only-banner">
-                👀 <strong>Modo Espectador</strong> — As 2 cadeiras estão ocupadas. Você pode
-                assistir e reagir com memes e torcida (até {MAX_SPECTATORS} espectadores).
+                <BiIcon name="eye" fill /> <strong>Modo Espectador</strong> — As 2 cadeiras estão ocupadas.
               </div>
             ) : !isTeamRelay ? (
               <p className="muted-text text-sm" style={{ margin: 0 }}>
@@ -1259,11 +1277,15 @@ export const TableView: React.FC<TableViewProps> = ({
                   }`}
                   onClick={() => room.setReady(!mySeatObj.ready)}
                 >
-                  {mySeatObj.ready ? '✅ Pronto! (cancelar)' : '🚀 ESTOU PRONTO!'}
+                  <BiIcon
+                    name={mySeatObj.ready ? 'check-circle' : 'rocket-takeoff'}
+                    fill
+                  />{' '}
+                  {mySeatObj.ready ? 'Pronto! (cancelar)' : 'ESTOU PRONTO!'}
                 </button>
                 {!mySeatObj.ready && (
                   <small className="ready-helper-text">
-                    👆 Clique em <strong>ESTOU PRONTO</strong> para iniciar a partida
+                    Clique em <strong>ESTOU PRONTO</strong> para iniciar a partida
                   </small>
                 )}
               </div>
@@ -1298,14 +1320,14 @@ export const TableView: React.FC<TableViewProps> = ({
                 className="btn btn-secondary btn-xs flex-1"
                 onClick={handleCopyLink}
               >
-                🔗 Copiar Link
+                <BiIcon name="link-45deg" /> Link
               </button>
               <button
                 type="button"
                 className="btn btn-secondary btn-xs flex-1"
                 onClick={handleCopyCode}
               >
-                🔑 #{displayCode}
+                <BiIcon name="key" fill /> #{displayCode}
               </button>
               <button
                 type="button"
@@ -1313,7 +1335,7 @@ export const TableView: React.FC<TableViewProps> = ({
                 onClick={() => setShowInviteModal(true)}
                 title="Abrir QR Code"
               >
-                📲 QR
+                <BiIcon name="qr-code" /> QR
               </button>
             </div>
           </>
@@ -1322,16 +1344,24 @@ export const TableView: React.FC<TableViewProps> = ({
         {roomState.status === 'playing' && (
           <>
             <div className="panel-header">
-              <h3>{roomState.turn === 'w' ? '⬜ Vez das Brancas' : '⬛ Vez das Pretas'}</h3>
+              <h3>
+                <BiIcon
+                  name="square"
+                  fill
+                  className={roomState.turn === 'w' ? 'side-sq-w' : 'side-sq-b'}
+                />{' '}
+                {roomState.turn === 'w' ? 'Vez das Brancas' : 'Vez das Pretas'}
+              </h3>
               <span className="badge-subtle">
-                Lance {Math.floor(roomState.moves.length / 2) + 1} · 👥 {totalInRoom}/{MAX_ROOM_CAPACITY}
+                Lance {Math.floor(roomState.moves.length / 2) + 1} · <BiIcon name="people" fill />{' '}
+                {totalInRoom}/{MAX_ROOM_CAPACITY}
               </span>
             </div>
 
             {!mySeat && (
               <div className="spectator-only-banner">
-                👀 <strong>Você está assistindo como espectador</strong> — reaja com memes ou torça
-                na aba <strong>Torcida</strong>!
+                <BiIcon name="eye" fill /> <strong>Modo espectador</strong> — reaja ou torça na aba{' '}
+                <strong>Torcida</strong>.
               </div>
             )}
 
@@ -1346,11 +1376,12 @@ export const TableView: React.FC<TableViewProps> = ({
                   onClick={room.requestTakeback}
                   title="Pedir ou aceitar voltar 1 lance"
                 >
+                  <BiIcon name="arrow-counterclockwise" />{' '}
                   {roomState.takebackOfferBy === mySeat
-                    ? '↩️ Pedido enviado'
+                    ? 'Enviado'
                     : opponentOfferedTakeback
-                      ? '↩️ Aceitar voltar!'
-                      : '↩️ Voltar lance'}
+                      ? 'Aceitar voltar'
+                      : 'Voltar'}
                 </button>
 
                 <button
@@ -1360,11 +1391,12 @@ export const TableView: React.FC<TableViewProps> = ({
                   }`}
                   onClick={room.offerDraw}
                 >
+                  <BiIcon name="hand-thumbs-up" fill={Boolean(opponentOfferedDraw)} />{' '}
                   {roomState.drawOfferBy === mySeat
-                    ? '🤝 Enviado'
+                    ? 'Enviado'
                     : opponentOfferedDraw
-                      ? '🤝 Aceitar!'
-                      : '🤝 Empate'}
+                      ? 'Aceitar'
+                      : 'Empate'}
                 </button>
 
                 <button
@@ -1380,7 +1412,8 @@ export const TableView: React.FC<TableViewProps> = ({
                     }
                   }}
                 >
-                  {confirmResign ? '⚠️ Confirmar?' : '🏳️ Desistir'}
+                  <BiIcon name={confirmResign ? 'exclamation-triangle' : 'flag'} fill={confirmResign} />{' '}
+                  {confirmResign ? 'Confirmar?' : 'Desistir'}
                 </button>
               </div>
             )}
@@ -1398,13 +1431,14 @@ export const TableView: React.FC<TableViewProps> = ({
                   }
                   room.giveTime();
                   setConfirmGiveTime(false);
-                  showToast('⏱️ +15 segundos adicionados ao relógio do oponente!');
+                  showToast('+15 segundos adicionados ao relógio do oponente!');
                 }}
                 title="Doar +15 segundos para o oponente (com trava de segurança)"
               >
+                <BiIcon name={confirmGiveTime ? 'lock' : 'clock'} fill={confirmGiveTime} />{' '}
                 {confirmGiveTime
-                  ? '🔒 Confirmar +15s pro rival?'
-                  : `⏱️ +15s pro rival (${roomState.timeGiftsRemaining?.[mySeat] ?? 0} rest.)`}
+                  ? 'Confirmar +15s pro rival?'
+                  : `+15s pro rival (${roomState.timeGiftsRemaining?.[mySeat] ?? 0} rest.)`}
               </button>
             )}
 
@@ -1417,13 +1451,17 @@ export const TableView: React.FC<TableViewProps> = ({
                 onClick={() => room.toggleAssist(!roomState.assistActive && !myAssistVote)}
                 title="Mostra Barra de Avaliação + Seta Vermelha do Pior Lance em tempo real — só ativa se os DOIS aprovarem!"
               >
+                <BiIcon
+                  name="bar-chart"
+                  fill={Boolean(roomState.assistActive || opponentWantsAssist || myAssistVote)}
+                />{' '}
                 {roomState.assistActive
-                  ? '🧪 Eval + Pior Lance: ATIVO (desligar)'
+                  ? 'Eval + Pior Lance: ATIVO'
                   : opponentWantsAssist
-                    ? '🧪 Aceitar Eval + Pior Lance (1/2 → 2/2)'
+                    ? 'Aceitar Eval + Pior Lance (1/2)'
                     : myAssistVote
-                      ? '⏳ Aguardando rival aprovar Eval (1/2)'
-                      : '🧪 Propor Eval + Pior Lance (0/2)'}
+                      ? 'Aguardando rival (1/2)'
+                      : 'Propor Eval + Pior Lance (0/2)'}
               </button>
             )}
           </>
@@ -1690,7 +1728,7 @@ export const TableView: React.FC<TableViewProps> = ({
             title="Voltar ao início"
             aria-label="Início"
           >
-            ←
+            <BiIcon name="arrow-left" />
           </button>
           <button
             type="button"
@@ -1698,7 +1736,7 @@ export const TableView: React.FC<TableViewProps> = ({
             onClick={handleCopyCode}
             title="Copiar código de 5 caracteres"
           >
-            {roomState.hasPassword ? '🔒' : '#'}
+            {roomState.hasPassword ? <BiIcon name="lock" fill /> : '#'}
             {displayCode}
           </button>
           <span className="room-meta-inline hide-xs">
@@ -1706,7 +1744,7 @@ export const TableView: React.FC<TableViewProps> = ({
           </span>
           {room.connected && room.latencyMs !== null && (
             <span className="ping-pill" title="Latência WebSocket">
-              ● {room.latencyMs}ms
+              <BiIcon name="circle-fill" style={{ fontSize: '0.5rem' }} /> {room.latencyMs}ms
             </span>
           )}
           {!room.connected && <span className="tag-offline">Reconectando...</span>}
@@ -1729,7 +1767,7 @@ export const TableView: React.FC<TableViewProps> = ({
             onClick={handleCopyLink}
             title="Copiar link direto da sala"
           >
-            🔗 Link
+            <BiIcon name="link-45deg" /> Link
           </button>
           <button
             type="button"
@@ -1737,7 +1775,7 @@ export const TableView: React.FC<TableViewProps> = ({
             onClick={() => setShowInviteModal(true)}
             title="QR Code, Código e Link de Convite"
           >
-            📲 <span>Convidar</span>
+            <BiIcon name="qr-code" /> <span>Convidar</span>
           </button>
           <button
             type="button"
@@ -1746,7 +1784,7 @@ export const TableView: React.FC<TableViewProps> = ({
             title="Mais opções"
             aria-label="Menu"
           >
-            ⋮
+            <BiIcon name="three-dots-vertical" />
           </button>
 
           {showMoreMenu && (
@@ -1760,7 +1798,7 @@ export const TableView: React.FC<TableViewProps> = ({
                     onOpenThemes();
                   }}
                 >
-                  🎨 Temas, Peças & Sons
+                  <BiIcon name="palette" /> Temas, Peças &amp; Sons
                 </button>
                 <button
                   type="button"
@@ -1769,7 +1807,7 @@ export const TableView: React.FC<TableViewProps> = ({
                     onOpenHistory();
                   }}
                 >
-                  📜 Histórico & Stockfish
+                  <BiIcon name="clock-history" /> Histórico &amp; Stockfish
                 </button>
                 <button
                   type="button"
@@ -1778,7 +1816,7 @@ export const TableView: React.FC<TableViewProps> = ({
                     onOpenStats();
                   }}
                 >
-                  🏆 Placar Head-to-Head
+                  <BiIcon name="trophy" /> Placar Head-to-Head
                 </button>
                 <button
                   type="button"
@@ -1787,7 +1825,7 @@ export const TableView: React.FC<TableViewProps> = ({
                     onOpenHelp();
                   }}
                 >
-                  ❓ Guia Rápido / Ajuda
+                  <BiIcon name="question-circle" /> Guia Rápido / Ajuda
                 </button>
                 <button
                   type="button"
@@ -1796,7 +1834,8 @@ export const TableView: React.FC<TableViewProps> = ({
                     setShowMoreMenu(false);
                   }}
                 >
-                  {sfxMuted ? '🔊 Ativar sons' : '🔇 Mutar sons'}
+                  <BiIcon name={sfxMuted ? 'volume-up' : 'volume-mute'} fill={!sfxMuted} />{' '}
+                  {sfxMuted ? 'Ativar sons' : 'Mutar sons'}
                 </button>
                 {canEditConfig && (
                   <button
@@ -1806,7 +1845,7 @@ export const TableView: React.FC<TableViewProps> = ({
                       setShowConfigModal(true);
                     }}
                   >
-                    ⚙️ Modo & Tempo
+                    <BiIcon name="sliders" /> Modo &amp; Tempo
                   </button>
                 )}
               </div>
@@ -1891,8 +1930,8 @@ export const TableView: React.FC<TableViewProps> = ({
                   <div className="ready-callout-copy">
                     <strong>
                       {roomState.seats.w && roomState.seats.b
-                        ? '⚡ Os dois sentaram! Falta você confirmar:'
-                        : '👋 Você sentou na cadeira!'}
+                        ? 'Os dois sentaram! Falta você confirmar:'
+                        : 'Você sentou na cadeira!'}
                     </strong>
                     <small>Aperte o botão ao lado para começar o jogo</small>
                   </div>
@@ -1901,13 +1940,13 @@ export const TableView: React.FC<TableViewProps> = ({
                     className="btn btn-primary btn-sm btn-ready-urgent"
                     onClick={() => room.setReady(true)}
                   >
-                    🚀 ESTOU PRONTO!
+                    <BiIcon name="rocket-takeoff" fill /> ESTOU PRONTO!
                   </button>
                 </>
               ) : (
                 <div className="row-wrap gap-xs align-center" style={{ width: '100%', justifyContent: 'space-between' }}>
                   <span className="text-sm">
-                    ✅ <strong>Você está pronto!</strong> Aguardando o oponente...
+                    <BiIcon name="check-circle" fill /> <strong>Você está pronto!</strong> Aguardando o oponente...
                   </span>
                   <button
                     type="button"
@@ -1925,7 +1964,7 @@ export const TableView: React.FC<TableViewProps> = ({
                   onClick={() => setShowConfigModal(true)}
                   title="Alterar Modo & Tempo"
                 >
-                  ⚙️
+                  <BiIcon name="gear" />
                 </button>
               )}
             </div>
@@ -1981,16 +2020,18 @@ export const TableView: React.FC<TableViewProps> = ({
             >
               {isMyRelayTurn ? (
                 <span>
-                  🎯 <strong>É A SUA VEZ NO REVEZAMENTO!</strong> Faça o lance do time agora!
+                  <BiIcon name="bullseye" /> <strong>É A SUA VEZ NO REVEZAMENTO!</strong> Faça o
+                  lance do time agora!
                 </span>
               ) : mySeat && roomState.turn === mySeat ? (
                 <span>
-                  👀 Vez do seu colega <strong>{activeTurnPlayer?.name ?? '...'}</strong> — desenhe
-                  setas para ajudar!
+                  <BiIcon name="eye" fill /> Vez do seu colega{' '}
+                  <strong>{activeTurnPlayer?.name ?? '...'}</strong> — desenhe setas para ajudar!
                 </span>
               ) : (
                 <span>
-                  ⏳ Vez de <strong>{activeTurnPlayer?.name ?? '...'}</strong> (
+                  <BiIcon name="hourglass-split" /> Vez de{' '}
+                  <strong>{activeTurnPlayer?.name ?? '...'}</strong> (
                   {roomState.turn === 'w' ? 'Time Brancas' : 'Time Pretas'})
                 </span>
               )}
@@ -2000,7 +2041,7 @@ export const TableView: React.FC<TableViewProps> = ({
           {roomState.status === 'playing' && roomState.config.modeId === 'fog-of-war' && (
             <div className="fog-active-banner">
               <span>
-                🌫️ <strong>Xadrez Neblina</strong> —{' '}
+                <BiIcon name="cloud-fog2" fill /> <strong>Xadrez Neblina</strong> —{' '}
                 {mySeat
                   ? 'você só vê casas alcançáveis pelas suas peças!'
                   : 'visão de espectador (sem neblina).'}
@@ -2011,9 +2052,13 @@ export const TableView: React.FC<TableViewProps> = ({
           {roomState.status === 'playing' && mySeat && (
             <div className="mobile-lock-bar">
               <span>
+                <BiIcon
+                  name={devicePrefs.boardScrollLock && !mobileLockPaused ? 'lock' : 'unlock'}
+                  fill={devicePrefs.boardScrollLock && !mobileLockPaused}
+                />{' '}
                 {devicePrefs.boardScrollLock && !mobileLockPaused
-                  ? '🔒 Tela travada (zero missclick)'
-                  : '🔓 Tela livre para rolar'}
+                  ? 'Tela travada (zero missclick)'
+                  : 'Tela livre para rolar'}
               </span>
               <button
                 type="button"
@@ -2028,7 +2073,11 @@ export const TableView: React.FC<TableViewProps> = ({
                   }
                 }}
               >
-                {devicePrefs.boardScrollLock && !mobileLockPaused ? '🔓 Destravar' : '🔒 Travar tela'}
+                <BiIcon
+                  name={devicePrefs.boardScrollLock && !mobileLockPaused ? 'unlock' : 'lock'}
+                  fill={!(devicePrefs.boardScrollLock && !mobileLockPaused)}
+                />{' '}
+                {devicePrefs.boardScrollLock && !mobileLockPaused ? 'Destravar' : 'Travar'}
               </button>
             </div>
           )}
@@ -2196,7 +2245,8 @@ export const TableView: React.FC<TableViewProps> = ({
           {roomState.status === 'finished' && roomState.result && (
             <div className="mobile-postgame-bar">
               <span>
-                {roomState.result.reason === 'checkmate' ? '👑 XEQUE-MATE!' : '🏁 Fim de jogo'}
+                <BiIcon name={roomState.result.reason === 'checkmate' ? 'trophy' : 'flag'} fill />{' '}
+                {roomState.result.reason === 'checkmate' ? 'XEQUE-MATE!' : 'Fim de jogo'}
               </span>
               <div className="row-wrap gap-xs">
                 <button
@@ -2208,7 +2258,7 @@ export const TableView: React.FC<TableViewProps> = ({
                     else reviewAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                   }}
                 >
-                  🎓 Análise Completa
+                  <BiIcon name="mortarboard" fill /> Análise
                 </button>
                 {mySeat && (
                   <button
@@ -2216,7 +2266,7 @@ export const TableView: React.FC<TableViewProps> = ({
                     className="btn btn-secondary btn-xs"
                     onClick={() => room.requestRematch(swapRematch)}
                   >
-                    🔁 Revanche
+                    <BiIcon name="arrow-repeat" /> Revanche
                   </button>
                 )}
               </div>
@@ -2229,7 +2279,7 @@ export const TableView: React.FC<TableViewProps> = ({
               className={`dock-btn ${mobileSheet === 'match' ? 'active' : ''}`}
               onClick={() => setMobileSheet((s) => (s === 'match' ? null : 'match'))}
             >
-              <span>♟️</span>
+              <BiIcon name="grid-3x3-gap" fill={mobileSheet === 'match'} />
               <small>Mesa</small>
             </button>
             <button
@@ -2237,7 +2287,7 @@ export const TableView: React.FC<TableViewProps> = ({
               className={`dock-btn ${mobileSheet === 'emotes' ? 'active' : ''}`}
               onClick={() => setMobileSheet((s) => (s === 'emotes' ? null : 'emotes'))}
             >
-              <span>🎭</span>
+              <BiIcon name="emoji-smile" fill={mobileSheet === 'emotes'} />
               <small>Memes</small>
             </button>
             <button
@@ -2245,7 +2295,7 @@ export const TableView: React.FC<TableViewProps> = ({
               className={`dock-btn ${mobileSheet === 'crowd' ? 'active' : ''}`}
               onClick={() => setMobileSheet((s) => (s === 'crowd' ? null : 'crowd'))}
             >
-              <span>📣</span>
+              <BiIcon name="megaphone" fill={mobileSheet === 'crowd'} />
               <small>Torcida ({roomState.spectators.length}/{MAX_SPECTATORS})</small>
             </button>
             <button
@@ -2253,11 +2303,11 @@ export const TableView: React.FC<TableViewProps> = ({
               className={`dock-btn ${drawMode ? 'active' : ''}`}
               onClick={() => setDrawMode((v) => !v)}
             >
-              <span>✏️</span>
+              <BiIcon name="pencil" fill={drawMode} />
               <small>{drawMode ? 'Pronto' : 'Setas'}</small>
             </button>
             <button type="button" className="dock-btn" onClick={cycleOrientation}>
-              <span>🔄</span>
+              <BiIcon name="arrow-repeat" />
               <small>{orientation === 'side' ? '90°' : 'Girar'}</small>
             </button>
           </nav>
@@ -2270,28 +2320,28 @@ export const TableView: React.FC<TableViewProps> = ({
               className={desktopTab === 'match' ? 'active' : ''}
               onClick={() => setDesktopTab('match')}
             >
-              ♟️ Mesa
+              <BiIcon name="grid-3x3-gap" fill={desktopTab === 'match'} /> Mesa
             </button>
             <button
               type="button"
               className={desktopTab === 'emotes' ? 'active' : ''}
               onClick={() => setDesktopTab('emotes')}
             >
-              🎭 Memes
+              <BiIcon name="emoji-smile" fill={desktopTab === 'emotes'} /> Memes
             </button>
             <button
               type="button"
               className={desktopTab === 'crowd' ? 'active' : ''}
               onClick={() => setDesktopTab('crowd')}
             >
-              📣 ({roomState.spectators.length}/{MAX_SPECTATORS})
+              <BiIcon name="megaphone" fill={desktopTab === 'crowd'} /> ({roomState.spectators.length}/{MAX_SPECTATORS})
             </button>
             <button
               type="button"
               className={desktopTab === 'tools' ? 'active' : ''}
               onClick={() => setDesktopTab('tools')}
             >
-              ✏️ Setas
+              <BiIcon name="pencil" fill={desktopTab === 'tools'} /> Setas
             </button>
           </div>
 

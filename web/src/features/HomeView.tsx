@@ -11,6 +11,7 @@ import {
   type RoomConfig,
   type TimeControlConfig,
 } from '@eleitochess/shared';
+import { BiIcon } from '../components/BiIcon.tsx';
 import { EleitoLogo } from '../components/Logo.tsx';
 import { getApiBaseUrl } from '../lib/config.ts';
 import { loadMatchHistory } from '../lib/matchHistory.ts';
@@ -151,7 +152,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onClick={() => onOpenHistory()}
             title="Histórico & Stockfish"
           >
-            📜 <span className="hide-xs">Histórico</span>
+            <BiIcon name="clock-history" /> <span className="hide-xs">Histórico</span>
           </button>
           <button
             type="button"
@@ -159,7 +160,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onClick={onOpenThemes}
             title="Temas, Skins & Sons"
           >
-            🎨 <span className="hide-xs">Visual</span>
+            <BiIcon name="palette" /> <span className="hide-xs">Visual</span>
           </button>
           <button
             type="button"
@@ -167,7 +168,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onClick={onOpenStats}
             title="Placar Head-to-Head"
           >
-            🏆 <span className="hide-xs">Placar</span>
+            <BiIcon name="trophy" /> <span className="hide-xs">Placar</span>
           </button>
           <button
             type="button"
@@ -175,7 +176,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onClick={onOpenHelp}
             title="Ajuda rápida"
           >
-            ❓ <span className="hide-xs">Ajuda</span>
+            <BiIcon name="question-circle" /> <span className="hide-xs">Ajuda</span>
           </button>
         </div>
       </header>
@@ -213,7 +214,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </label>
 
               <label className="field">
-                <span>🔒 Senha</span>
+                <span>
+                  <BiIcon name="lock" fill={Boolean(roomPassword.trim())} /> Senha
+                </span>
                 <input
                   type="password"
                   className="text-input"
@@ -260,16 +263,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
               }}
             >
               <span>
-                ⚙️ <strong>{modeName}</strong> · {formatTimeControlLabel(effectiveTimeControl)}
-                {teamRelay ? ' · 🤝 3v3' : ''}
+                <BiIcon name="sliders" /> <strong>{modeName}</strong> ·{' '}
+                {formatTimeControlLabel(effectiveTimeControl)}
+                {teamRelay ? (
+                  <>
+                    {' '}· <BiIcon name="people" fill /> 3v3
+                  </>
+                ) : null}
               </span>
-              <span className="waterfall-chevron">Ajustar →</span>
+              <span className="waterfall-chevron">
+                Ajustar <BiIcon name="chevron-right" />
+              </span>
             </button>
 
             {error && <p className="error-text">{error}</p>}
 
             <button type="submit" className="btn btn-primary btn-lg" disabled={creating}>
-              {creating ? 'Criando mesa...' : '♟️ Criar Mesa Online'}
+              <BiIcon name="play" fill /> {creating ? 'Criando mesa...' : 'Criar Mesa Online'}
             </button>
           </form>
 
@@ -303,7 +313,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
               onStartOffline('vs-bot', currentConfig);
             }}
           >
-            <span className="home-quick-ico">🤖</span>
+            <span className="home-quick-ico">
+              <BiIcon name="robot" />
+            </span>
             <strong>vs Bot</strong>
             <small className="muted-text">Treinador IA</small>
           </button>
@@ -316,7 +328,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
               onStartOffline('pass-and-play', currentConfig);
             }}
           >
-            <span className="home-quick-ico">📱</span>
+            <span className="home-quick-ico">
+              <BiIcon name="phone" />
+            </span>
             <strong>2 no Celular</strong>
             <small className="muted-text">Offline solo</small>
           </button>
@@ -329,7 +343,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
               onOpenTraining();
             }}
           >
-            <span className="home-quick-ico">🧩</span>
+            <span className="home-quick-ico">
+              <BiIcon name="puzzle" fill />
+            </span>
             <strong>Treinar</strong>
             <small className="muted-text">Puzzles · Rush</small>
           </button>
@@ -338,7 +354,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
         {recentMatches.length > 0 && (
           <section className="panel-card stack-xs home-recent-card">
             <div className="panel-header">
-              <h3>📜 Últimas Partidas</h3>
+              <h3>
+                <BiIcon name="clock-history" /> Últimas Partidas
+              </h3>
               <button
                 type="button"
                 className="btn btn-ghost btn-xs"
@@ -362,7 +380,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     #{formatRoomCodeDisplay(m.roomId)} · {m.timeLabel} · {m.moves.length} lances
                   </small>
                 </div>
-                <span className="badge-subtle">▶ Replay</span>
+                <span className="badge-subtle">
+                  <BiIcon name="play" fill /> Replay
+                </span>
               </button>
             ))}
           </section>

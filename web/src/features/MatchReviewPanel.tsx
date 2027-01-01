@@ -5,6 +5,7 @@ import {
   type BoardArrow,
   type Color,
 } from '@eleitochess/shared';
+import { BiIcon } from '../components/BiIcon.tsx';
 import { explainChessMove, uciToSan } from '../lib/moveExplainer.ts';
 import { detectOpening, type DetectedOpening } from '../lib/openings.ts';
 
@@ -1113,14 +1114,17 @@ export const MatchReviewPanel: React.FC<MatchReviewPanelProps> = ({
   return (
     <div className="review-meter-card stack-sm">
       <div className="row-wrap gap-xs align-center" style={{ justifyContent: 'space-between' }}>
-        <strong className="text-sm">🎓 Análise Completa da Partida</strong>
+        <strong className="text-sm">
+          <BiIcon name="mortarboard" fill /> Análise Completa da Partida
+        </strong>
         {!running ? (
           <button
             type="button"
             className="btn btn-primary btn-xs"
             onClick={() => void startReview()}
           >
-            {items ? '🔄 Reanalisar tudo' : '📊 Analisar Partida Completa'}
+            <BiIcon name={items ? 'arrow-repeat' : 'bar-chart'} fill />{' '}
+            {items ? 'Reanalisar tudo' : 'Analisar Partida'}
           </button>
         ) : (
           <button

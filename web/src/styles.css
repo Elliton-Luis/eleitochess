@@ -4709,3 +4709,57 @@ body.is-board-scroll-locked {
     min-height: 34px;
   }
 }
+
+/* ===== Bootstrap Icons Alignment & Filled Active State Styling ===== */
+.bi {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  vertical-align: -0.06em;
+  flex-shrink: 0;
+}
+
+.btn .bi,
+.training-tab-btn .bi,
+.modal-tabs .bi,
+.sidebar-tabs .bi,
+.dock-btn .bi,
+.chip-btn .bi,
+.room-code-pill .bi,
+.badge-accent .bi,
+.badge-subtle .bi {
+  font-size: 1.02em;
+}
+
+.btn,
+.training-tab-btn,
+.modal-tabs button,
+.sidebar-tabs button,
+.chip-btn,
+.room-code-pill,
+.badge-accent,
+.badge-subtle,
+.waterfall-toggle,
+.field > span,
+.panel-header h3 {
+  gap: 6px;
+}
+
+.dock-btn .bi {
+  font-size: 1.2rem;
+}
+
+.home-quick-ico .bi {
+  font-size: 1.35rem;
+}
+
+.side-sq-w {
+  color: #f8fafc;
+  text-shadow: 0 0 1px rgba(0, 0, 0, 0.7);
+}
+
+.side-sq-b {
+  color: #1e293b;
+  -webkit-text-stroke: 1px rgba(255, 255, 255, 0.45);
+}

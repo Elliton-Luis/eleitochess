@@ -14,17 +14,17 @@ const MAX_AI_PUZZLES = 40;
 const MAX_AI_OPENINGS = 16;
 
 export const AI_PUZZLE_IDEA_CHIPS: ReadonlyArray<{ label: string; idea: string }> = [
-  { label: '🏰 Mates de Torre', idea: '5 puzzles de xeque-mate com sacrifício de Torre' },
+  { label: 'Mates de Torre', idea: '5 puzzles de xeque-mate com sacrifício de Torre' },
   { label: '♞ Garfos de Cavalo', idea: '5 puzzles de garfo de Cavalo e mate sufocado' },
-  { label: '👑 Sacrifícios de Dama', idea: '5 mates em 2 sacrificando a Dama' },
-  { label: '⚡ Mates em 1 rápidos', idea: '6 mates em 1 para aquecimento rápido' },
+  { label: 'Sacrifícios de Dama', idea: '5 mates em 2 sacrificando a Dama' },
+  { label: 'Mates em 1 rápidos', idea: '6 mates em 1 para aquecimento rápido' },
 ];
 
 export const AI_OPENING_IDEA_CHIPS: ReadonlyArray<{ label: string; idea: string }> = [
-  { label: '🐍 Gambito Stafford', idea: 'Gambito Stafford para as Pretas (1. e4 e5 2. Nf3 Nf6 3. Nxe5 Nc6)' },
-  { label: '🐉 Siciliana Dragão', idea: 'Defesa Siciliana Variante Dragão para as Pretas' },
-  { label: '⚔️ Gambito do Rei', idea: 'Gambito do Rei (1. e4 e5 2. f4) para as Brancas' },
-  { label: '🛡️ Defesa Francesa', idea: 'Defesa Francesa Clássica para as Pretas' },
+  { label: 'Gambito Stafford', idea: 'Gambito Stafford para as Pretas (1. e4 e5 2. Nf3 Nf6 3. Nxe5 Nc6)' },
+  { label: 'Siciliana Dragão', idea: 'Defesa Siciliana Variante Dragão para as Pretas' },
+  { label: 'Gambito do Rei', idea: 'Gambito do Rei (1. e4 e5 2. f4) para as Brancas' },
+  { label: 'Defesa Francesa', idea: 'Defesa Francesa Clássica para as Pretas' },
 ];
 
 export const SAMPLE_AI_PUZZLE_PACK_JSON = JSON.stringify(
@@ -32,7 +32,7 @@ export const SAMPLE_AI_PUZZLE_PACK_JSON = JSON.stringify(
     format: 'eleitochess-puzzles-v1',
     puzzles: [
       {
-        title: '🏰 Mate da Fileira do Fundo',
+        title: 'Mate da Fileira do Fundo',
         subtitle: 'Torre invade a 8ª fileira sem escapatória!',
         difficulty: 'Fácil',
         fen: '6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1',
@@ -41,7 +41,7 @@ export const SAMPLE_AI_PUZZLE_PACK_JSON = JSON.stringify(
         explanation: 'Rd8# — Mate clássico da fileira do fundo (corredor).',
       },
       {
-        title: '🏰 Escadinha Relâmpago',
+        title: 'Escadinha Relâmpago',
         subtitle: 'Torre fecha o cerco na 8ª fileira!',
         difficulty: 'Fácil',
         fen: '6k1/1R6/8/8/8/8/8/R5K1 w - - 0 1',
@@ -50,7 +50,7 @@ export const SAMPLE_AI_PUZZLE_PACK_JSON = JSON.stringify(
         explanation: 'Ra8# — Mate da escadinha na última fileira.',
       },
       {
-        title: '👑 Sacrifício de Dama + Mate',
+        title: 'Sacrifício de Dama + Mate',
         subtitle: 'Sacrifique a Dama em e8 para forçar o mate de Torre!',
         difficulty: 'Médio',
         fen: '4rrk1/5ppp/8/8/8/8/4QPPP/4R1K1 w - - 0 1',
@@ -67,7 +67,7 @@ export const SAMPLE_AI_PUZZLE_PACK_JSON = JSON.stringify(
 export const SAMPLE_AI_OPENING_PACK_JSON = JSON.stringify(
   {
     format: 'eleitochess-opening-v1',
-    name: '🐍 Gambito Stafford (IA)',
+    name: 'Gambito Stafford (IA)',
     tag: 'Armadilha Selvagem · Pretas',
     playerColor: 'b',
     description:

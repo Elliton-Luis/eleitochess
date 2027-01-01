@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { formatRoomCodeDisplay } from '@eleitochess/shared';
+import { BiIcon } from '../components/BiIcon.tsx';
 
 interface InviteModalProps {
   roomId: string;
@@ -52,9 +53,11 @@ export const InviteModal: React.FC<InviteModalProps> = ({
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2>📲 Convidar para {roomName}</h2>
+          <h2>
+            <BiIcon name="qr-code" /> Convidar para {roomName}
+          </h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar">
-            ✕
+            <BiIcon name="x-lg" />
           </button>
         </div>
 
@@ -62,8 +65,7 @@ export const InviteModal: React.FC<InviteModalProps> = ({
           <div className="invite-code-hero">
             <small className="muted-text">CÓDIGO DA MESA (5 CARACTERES)</small>
             <div className="invite-code-big mono">
-              {hasPassword ? '🔒 ' : ''}
-              {code}
+              {hasPassword ? <BiIcon name="lock" fill /> : null} {code}
             </div>
             {hasPassword && (
               <small className="muted-text">Lembre-se de passar a senha da mesa ao amigo.</small>
@@ -83,14 +85,14 @@ export const InviteModal: React.FC<InviteModalProps> = ({
               className="btn btn-primary flex-1"
               onClick={() => copy(inviteUrl, 'Link copiado!')}
             >
-              📋 Copiar Link
+              <BiIcon name="link-45deg" /> Copiar Link
             </button>
             <button
               type="button"
               className="btn btn-secondary flex-1"
               onClick={() => copy(code, `Código ${code} copiado!`)}
             >
-              🔑 Copiar Código
+              <BiIcon name="key" fill /> Copiar Código
             </button>
             {canShare && (
               <button
@@ -104,7 +106,7 @@ export const InviteModal: React.FC<InviteModalProps> = ({
                   });
                 }}
               >
-                📤 Enviar
+                <BiIcon name="share" fill /> Enviar
               </button>
             )}
           </div>

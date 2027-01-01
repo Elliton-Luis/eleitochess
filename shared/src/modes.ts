@@ -70,7 +70,7 @@ export const GAME_MODES: readonly GameModePreset[] = [
   },
   {
     id: 'fog-of-war',
-    name: '🌫️ Xadrez Neblina (Fog of War)',
+    name: 'Xadrez Neblina (Fog of War)',
     shortLabel: 'Neblina',
     description:
       'Você só enxerga suas peças e as casas que elas alcançam — o resto do tabuleiro fica oculto na névoa!',
