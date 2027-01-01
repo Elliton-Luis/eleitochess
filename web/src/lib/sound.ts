@@ -208,6 +208,49 @@ function playDignifiedDefeat(): void {
 }
 
 /**
+ * Unmistakable CHECKMATE sound: heavy timpani/wood slam + toppling king clack + dramatic resonance.
+ */
+function playCheckmateImpact(volumeMultiplier = 1): void {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const vol = loadSoundSettings().volume * volumeMultiplier;
+  if (vol <= 0) return;
+
+  const now = ctx.currentTime;
+
+  // 1. Deep dramatic timpani / resonant slam
+  const boom = ctx.createOscillator();
+  const boomGain = ctx.createGain();
+  boom.type = 'sine';
+  boom.frequency.setValueAtTime(145, now);
+  boom.frequency.exponentialRampToValueAtTime(42, now + 0.32);
+  boomGain.gain.setValueAtTime(0.0001, now);
+  boomGain.gain.linearRampToValueAtTime(0.42 * vol, now + 0.008);
+  boomGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
+  boom.connect(boomGain);
+  boomGain.connect(ctx.destination);
+  boom.start(now);
+  boom.stop(now + 0.4);
+
+  // 2. Wooden King toppling onto the board (two rapid woody knocks: fall + settle!)
+  playWoodBodyThud(true, 0.0);
+  playWoodBodyThud(false, 0.11);
+
+  // 3. Crisp metallic/bell checkmate strike accent
+  const bell = ctx.createOscillator();
+  const bellGain = ctx.createGain();
+  bell.type = 'triangle';
+  bell.frequency.setValueAtTime(880, now + 0.03);
+  bellGain.gain.setValueAtTime(0.0001, now + 0.03);
+  bellGain.gain.linearRampToValueAtTime(0.18 * vol, now + 0.045);
+  bellGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+  bell.connect(bellGain);
+  bellGain.connect(ctx.destination);
+  bell.start(now + 0.03);
+  bell.stop(now + 0.45);
+}
+
+/**
  * Short (~0.82s), punchy, majestic royal brass & golden chime victory fanfare.
  * Synthesized via Web Audio API with warm filtered brass harmonics + bell shimmer.
  */
@@ -291,6 +334,7 @@ export function playChessSfx(
     | 'move'
     | 'capture'
     | 'check'
+    | 'checkmate'
     | 'castle'
     | 'start'
     | 'end'
@@ -306,7 +350,9 @@ export function playChessSfx(
   else if (kind === 'capture') triggerHaptic('capture');
   else if (kind === 'check') triggerHaptic('check');
   else if (kind === 'lowTime') triggerHaptic('lowTime');
-  else if (kind === 'victory' || kind === 'defeat' || kind === 'end') triggerHaptic('end');
+  else if (kind === 'checkmate' || kind === 'victory' || kind === 'defeat' || kind === 'end') {
+    triggerHaptic('end');
+  }
 
   if (s.muteSfx || s.pack === 'silent' || s.volume <= 0) return;
 
@@ -329,6 +375,9 @@ export function playChessSfx(
     case 'check':
       playSample(`${base}/Check.mp3`, 1.15);
       playWoodBodyThud(true);
+      break;
+    case 'checkmate':
+      playCheckmateImpact(1.0);
       break;
     case 'start':
       playSample(`${base}/GenericNotify.mp3`, 1.0);

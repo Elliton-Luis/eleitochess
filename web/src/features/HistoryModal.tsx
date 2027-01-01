@@ -4,6 +4,7 @@ import {
   clearTemporaryAnnotations,
   createEmptyAnnotations,
   formatRoomCodeDisplay,
+  getKingSquareInCheck,
   getTurnFromFen,
   handleArrowDraw,
   handleMarkerClick,
@@ -324,6 +325,13 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                         drawMode={drawMode}
                         drawLockAll={drawLockAll}
                         sandboxMode={sandbox.isActive}
+                        checkmatedKingSquare={
+                          selected.reason === 'checkmate' &&
+                          !sandbox.isActive &&
+                          plyIdx === selected.moves.length
+                            ? getKingSquareInCheck(currentFen)
+                            : null
+                        }
                         lastMove={currentLastMove}
                         pieceStyle={theme.pieceStyle}
                         showCoords={theme.showCoords}

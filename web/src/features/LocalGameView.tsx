@@ -6,6 +6,7 @@ import {
   createEmptyAnnotations,
   formatClockDisplay,
   formatTimeControlLabel,
+  getKingSquareInCheck,
   getModePreset,
   getTurnFromFen,
   handleArrowDraw,
@@ -34,6 +35,7 @@ import {
 import { ChessBoard } from '../board/ChessBoard.tsx';
 import { ChessPieceSvg } from '../board/pieces.tsx';
 import { AnnotationControlBar } from '../components/AnnotationControlBar.tsx';
+import { GameEndOverlay } from '../components/GameEndOverlay.tsx';
 import { SandboxBanner } from '../components/SandboxBanner.tsx';
 import { ShareCardModal } from '../components/ShareCardModal.tsx';
 import { useSandboxMoves } from '../hooks/useSandboxMoves.ts';
@@ -133,7 +135,9 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [hideMoves, setHideMoves] = useState(false);
+  const [showEndOverlay, setShowEndOverlay] = useState(false);
   const [matchCardUrl, setMatchCardUrl] = useState<string | null>(null);
+  const reviewAnchorRef = useRef<HTMLDivElement | null>(null);
   const [devicePrefs, setDevicePrefs] = useState<DevicePrefs>(() => loadDevicePrefs());
   const [sfxMuted, setSfxMutedState] = useState(() => isSfxMuted());
 
@@ -173,6 +177,7 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
       setFen(startFen);
       setMoves([]);
       setResult(null);
+      setShowEndOverlay(false);
       setReviewPly(null);
       setSfEnabled(false);
       setSfEval(null);
@@ -291,9 +296,17 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
 
       if (end) {
         setResult(end);
+        setShowEndOverlay(true);
         const iWon = kind === 'vs-bot' && end.winner === humanColor;
         const iLost = kind === 'vs-bot' && end.winner !== 'draw' && end.winner !== humanColor;
-        playChessSfx(iWon ? 'victory' : iLost ? 'defeat' : 'end');
+        if (end.reason === 'checkmate') {
+          playChessSfx('checkmate');
+          window.setTimeout(() => {
+            playChessSfx(iWon ? 'victory' : iLost ? 'defeat' : 'victory');
+          }, 230);
+        } else {
+          playChessSfx(iWon ? 'victory' : iLost ? 'defeat' : 'end');
+        }
 
         const botInfo = BOT_LEVELS.find((b) => b.id === botDifficulty)!;
         const wName =
@@ -652,7 +665,7 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
               </div>
             )}
 
-            <div className="board-frame flex-1">
+            <div className="board-frame flex-1" style={{ position: 'relative' }}>
               <ChessBoard
                 fen={activeFen}
                 turn={getTurnFromFen(activeFen)}
@@ -669,6 +682,11 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
                   (autoFlipSolo || faceToFacePieces)
                 }
                 confirmMove={devicePrefs.confirmMove}
+                checkmatedKingSquare={
+                  result?.reason === 'checkmate' && !isReviewing && !sandbox.isActive
+                    ? getKingSquareInCheck(activeFen)
+                    : null
+                }
                 lastMove={activeLastMove}
                 pieceStyle={theme.pieceStyle}
                 showCoords={theme.showCoords}
@@ -712,6 +730,23 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
                   setAnnotations((prev) => truncateArrowsFromId(prev, id))
                 }
               />
+
+              {result && showEndOverlay && (
+                <GameEndOverlay
+                  winner={result.winner}
+                  reason={result.reason}
+                  whiteName={whiteLabel}
+                  blackName={blackLabel}
+                  onDismiss={() => setShowEndOverlay(false)}
+                  onAnalyze={() => {
+                    setShowEndOverlay(false);
+                    window.setTimeout(
+                      () => reviewAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+                      80
+                    );
+                  }}
+                />
+              )}
             </div>
           </div>
 
@@ -929,18 +964,20 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
                 }}
               />
 
-              <MatchReviewPanel
-                startFen={config.startFen}
-                moves={moves}
-                currentPly={reviewPly ?? moves.length}
-                whiteName={whiteLabel}
-                blackName={blackLabel}
-                onJumpToPly={(ply) => {
-                  sandbox.exitSandbox();
-                  setReviewPly(ply === moves.length ? null : ply);
-                }}
-                onReviewArrowsChange={setReviewArrows}
-              />
+              <div ref={reviewAnchorRef}>
+                <MatchReviewPanel
+                  startFen={config.startFen}
+                  moves={moves}
+                  currentPly={reviewPly ?? moves.length}
+                  whiteName={whiteLabel}
+                  blackName={blackLabel}
+                  onJumpToPly={(ply) => {
+                    sandbox.exitSandbox();
+                    setReviewPly(ply === moves.length ? null : ply);
+                  }}
+                  onReviewArrowsChange={setReviewArrows}
+                />
+              </div>
 
               <button
                 type="button"

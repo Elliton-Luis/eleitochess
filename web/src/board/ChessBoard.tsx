@@ -45,6 +45,8 @@ interface ChessBoardProps {
   flipTopPieces?: boolean;
   /** Anti-Missclick mode: requires confirming a move before submitting (OFF by default) */
   confirmMove?: boolean;
+  /** Square of the defeated King when the match ends in checkmate (topples the King on its side!) */
+  checkmatedKingSquare?: string | null;
   lastMove?: { from: string; to: string } | null;
   pieceStyle: PieceStyle;
   showCoords?: boolean;
@@ -81,6 +83,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   sandboxMode = false,
   flipTopPieces = false,
   confirmMove = false,
+  checkmatedKingSquare = null,
   lastMove,
   pieceStyle,
   showCoords = true,
@@ -410,6 +413,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
           const isLast = lastMove && (lastMove.from === sq || lastMove.to === sq);
           const isSelected = selectedSquare === sq;
           const isCheck = kingInCheckSq === sq;
+          const isCheckmatedSq = checkmatedKingSquare === sq;
           const isConfirmSq =
             pendingConfirm && (pendingConfirm.from === sq || pendingConfirm.to === sq);
 
@@ -420,8 +424,8 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
               className={`chess-square ${light ? 'sq-light' : 'sq-dark'} ${
                 isLast ? 'sq-last-move' : ''
               } ${isSelected ? 'sq-selected' : ''} ${isCheck ? 'sq-in-check' : ''} ${
-                isConfirmSq ? 'sq-pending-confirm' : ''
-              }`}
+                isCheckmatedSq ? 'sq-checkmated-king' : ''
+              } ${isConfirmSq ? 'sq-pending-confirm' : ''}`}
             >
               {renderCoordLabels(sq, row, col)}
             </div>
@@ -447,6 +451,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
           const topColor: Color | null =
             orientation === 'side' ? null : orientation === 'black' ? 'w' : 'b';
           const isUpsideDown = Boolean(flipTopPieces && topColor && p.color === topColor);
+          const isToppledKing = Boolean(checkmatedKingSquare && p.type === 'k' && p.square === checkmatedKingSquare);
           return (
             <div
               key={`${p.square}-${p.color}-${p.type}`}
@@ -455,13 +460,22 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                 transform: `translate3d(${pos.col * 100}%, ${pos.row * 100}%, 0)`,
               }}
             >
-              <div className={`piece-rot-inner ${isUpsideDown ? 'is-upside-down' : ''}`}>
+              <div
+                className={`piece-rot-inner ${isUpsideDown ? 'is-upside-down' : ''} ${
+                  isToppledKing ? 'is-king-toppled' : ''
+                }`}
+              >
                 <ChessPieceSvg
                   type={p.type}
                   color={p.color}
                   style={pieceStyle}
                   className="piece-svg"
                 />
+                {isToppledKing && (
+                  <span className="checkmate-king-badge" aria-label="Rei em xeque-mate">
+                    #
+                  </span>
+                )}
               </div>
             </div>
           );

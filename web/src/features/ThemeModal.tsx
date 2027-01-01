@@ -493,6 +493,13 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
                   <button
                     type="button"
                     className="btn btn-secondary btn-xs"
+                    onClick={() => playChessSfx('checkmate')}
+                  >
+                    ▶ Xeque-Mate
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-xs"
                     onClick={() => playChessSfx('lowTime')}
                   >
                     ▶ Alerta 10s

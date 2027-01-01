@@ -3738,3 +3738,222 @@ select option {
   gap: 4px;
   line-height: 1.42;
 }
+
+/* ===== Checkmate Toppled King + Dramatic XEQUE-MATE Overlay ===== */
+.sq-checkmated-king {
+  background: radial-gradient(circle, rgba(239, 68, 68, 0.92) 0%, rgba(153, 27, 27, 0.88) 78%, rgba(127, 29, 29, 0.95) 100%) !important;
+  box-shadow: inset 0 0 0 3px #fca5a5, 0 0 18px rgba(239, 68, 68, 0.7) !important;
+}
+
+.piece-rot-inner.is-king-toppled {
+  transform: rotate(84deg) translate(6%, 8%) scale(0.95);
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.75));
+  animation: kingToppleFall 0.55s cubic-bezier(0.22, 1.28, 0.36, 1) both;
+}
+
+@keyframes kingToppleFall {
+  0% {
+    transform: rotate(0deg) scale(1.06);
+  }
+  55% {
+    transform: rotate(94deg) translate(8%, 10%) scale(0.95);
+  }
+  78% {
+    transform: rotate(78deg) translate(5%, 7%) scale(0.95);
+  }
+  100% {
+    transform: rotate(84deg) translate(6%, 8%) scale(0.95);
+  }
+}
+
+.checkmate-king-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  font-size: 0.74rem;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: rotate(-84deg);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+
+.game-end-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 42;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(8, 10, 14, 0.52);
+  backdrop-filter: blur(3px);
+  animation: endOverlayFade 0.28s ease-out both;
+}
+
+.game-end-overlay.is-checkmate-overlay {
+  background: radial-gradient(circle, rgba(127, 29, 29, 0.58) 0%, rgba(8, 10, 14, 0.7) 100%);
+}
+
+@keyframes endOverlayFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.game-end-card {
+  width: 100%;
+  max-width: 340px;
+  padding: 20px 18px;
+  border-radius: 18px;
+  background: rgba(18, 21, 29, 0.96);
+  border: 2px solid var(--accent);
+  box-shadow: 0 20px 55px rgba(0, 0, 0, 0.75);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: #f8fafc;
+  animation: endCardPop 0.36s cubic-bezier(0.22, 1.28, 0.36, 1) both;
+}
+
+.game-end-card.is-checkmate-card {
+  border-color: #facc15;
+  box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.32), 0 22px 60px rgba(0, 0, 0, 0.82);
+}
+
+@keyframes endCardPop {
+  from { transform: scale(0.84) translateY(10px); opacity: 0; }
+  to { transform: scale(1) translateY(0); opacity: 1; }
+}
+
+.game-end-icon {
+  font-size: 2.3rem;
+  line-height: 1;
+}
+
+.game-end-title {
+  margin: 0;
+  font-size: 1.55rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #facc15;
+  text-shadow: 0 2px 12px rgba(250, 204, 21, 0.35);
+}
+
+.game-end-winner {
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.game-end-sub {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #cbd5e1;
+}
+
+/* ===== Urgent Vibrating / Pulsing "ESTOU PRONTO!" Attention UX ===== */
+.ready-callout-banner {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(129, 182, 76, 0.24), rgba(34, 197, 94, 0.16));
+  border: 2px solid #81b64c;
+  box-shadow: 0 0 22px rgba(129, 182, 76, 0.32);
+  animation: readyBannerGlow 2s ease-in-out infinite;
+}
+
+.ready-waiting-banner {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(148, 163, 184, 0.12);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+}
+
+.ready-callout-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ready-callout-copy strong {
+  font-size: 0.86rem;
+  color: #f8fafc;
+}
+
+.ready-callout-copy small {
+  font-size: 0.74rem;
+  color: #d9f99d;
+}
+
+.btn-ready-urgent {
+  position: relative;
+  font-weight: 900 !important;
+  letter-spacing: 0.02em;
+  box-shadow: 0 0 0 0 rgba(132, 204, 22, 0.75);
+  animation: readyVibratePulse 2.1s ease-in-out infinite;
+}
+
+@keyframes readyBannerGlow {
+  0%, 100% { box-shadow: 0 0 14px rgba(129, 182, 76, 0.25); }
+  50% { box-shadow: 0 0 28px rgba(129, 182, 76, 0.55); }
+}
+
+@keyframes readyVibratePulse {
+  0%, 62%, 100% {
+    transform: translateX(0) scale(1);
+    box-shadow: 0 0 0 0 rgba(132, 204, 22, 0.65);
+  }
+  68% {
+    transform: translateX(-3px) rotate(-1.5deg) scale(1.03);
+    box-shadow: 0 0 0 8px rgba(132, 204, 22, 0);
+  }
+  74% {
+    transform: translateX(3px) rotate(1.5deg) scale(1.04);
+  }
+  80% {
+    transform: translateX(-2.5px) rotate(-1deg) scale(1.03);
+  }
+  86% {
+    transform: translateX(2px) rotate(1deg) scale(1.02);
+  }
+  92% {
+    transform: translateX(0) scale(1);
+  }
+}
+
+.ready-helper-text {
+  display: block;
+  text-align: center;
+  font-size: 0.76rem;
+  color: #bef264;
+}
+
+/* Mobile Post-Game Direct Bar (so Análise Completa is 1 tap on phones too!) */
+.mobile-postgame-bar {
+  display: none;
+}
+
+@media (max-width: 920px) {
+  .mobile-postgame-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 12px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, rgba(129, 182, 76, 0.2), rgba(250, 204, 21, 0.14));
+    border: 1.5px solid #81b64c;
+    font-size: 0.84rem;
+    font-weight: 800;
+  }
+}

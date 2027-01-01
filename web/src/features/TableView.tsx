@@ -10,6 +10,7 @@ import {
   formatClockDisplay,
   formatRoomCodeDisplay,
   formatTimeControlLabel,
+  getKingSquareInCheck,
   getModePreset,
   getTurnFromFen,
   handleArrowDraw,
@@ -38,6 +39,7 @@ import { ChessBoard } from '../board/ChessBoard.tsx';
 import { ChessPieceSvg } from '../board/pieces.tsx';
 import { AnnotationControlBar } from '../components/AnnotationControlBar.tsx';
 import { EleitoLogo } from '../components/Logo.tsx';
+import { GameEndOverlay } from '../components/GameEndOverlay.tsx';
 import { SandboxBanner } from '../components/SandboxBanner.tsx';
 import { ShareCardModal } from '../components/ShareCardModal.tsx';
 import { useChessRoom } from '../hooks/useChessRoom.ts';
@@ -162,7 +164,9 @@ export const TableView: React.FC<TableViewProps> = ({
   const [swapRematch, setSwapRematch] = useState(true);
   const [confirmResign, setConfirmResign] = useState(false);
   const [confirmGiveTime, setConfirmGiveTime] = useState(false);
+  const [showEndOverlay, setShowEndOverlay] = useState(false);
   const [matchCardUrl, setMatchCardUrl] = useState<string | null>(null);
+  const reviewAnchorRef = useRef<HTMLDivElement | null>(null);
   const [devicePrefs, setDevicePrefs] = useState<DevicePrefs>(() => loadDevicePrefs());
   const [sfxMuted, setSfxMutedState] = useState(() => isSfxMuted());
   const [walletCoins, setWalletCoins] = useState(() => getWalletBalance());
@@ -235,13 +239,28 @@ export const TableView: React.FC<TableViewProps> = ({
       setSfArrows([]);
       setReviewArrows([]);
       setConfirmResign(false);
+      setShowEndOverlay(false);
       setMobileSheet(null);
     } else if (roomState.status === 'finished' && prevStatusRef.current === 'playing') {
       const iWon = mySeat && roomState.result?.winner === mySeat;
-      const iLost = mySeat && roomState.result && roomState.result.winner !== 'draw' && roomState.result.winner !== mySeat;
-      playChessSfx(iWon ? 'victory' : iLost ? 'defeat' : 'end');
+      const iLost =
+        mySeat &&
+        roomState.result &&
+        roomState.result.winner !== 'draw' &&
+        roomState.result.winner !== mySeat;
+      if (roomState.result?.reason === 'checkmate') {
+        playChessSfx('checkmate');
+        window.setTimeout(() => {
+          playChessSfx(iWon ? 'victory' : iLost ? 'defeat' : 'victory');
+        }, 230);
+      } else {
+        playChessSfx(iWon ? 'victory' : iLost ? 'defeat' : 'end');
+      }
+      setShowEndOverlay(true);
       setPremoveQueue([]);
       setConfirmResign(false);
+    } else if (roomState.status === 'lobby') {
+      setShowEndOverlay(false);
     }
     prevStatusRef.current = roomState.status;
 
@@ -1020,13 +1039,24 @@ export const TableView: React.FC<TableViewProps> = ({
             )}
 
             {mySeat && mySeatObj && (
-              <button
-                type="button"
-                className={`btn btn-lg ${mySeatObj.ready ? 'btn-secondary' : 'btn-primary'}`}
-                onClick={() => room.setReady(!mySeatObj.ready)}
-              >
-                {mySeatObj.ready ? '✅ Pronto! (cancelar)' : '🚀 Estou Pronto!'}
-              </button>
+              <div className="stack-xs">
+                <button
+                  type="button"
+                  className={`btn btn-lg ${
+                    mySeatObj.ready
+                      ? 'btn-secondary'
+                      : 'btn-primary btn-ready-urgent'
+                  }`}
+                  onClick={() => room.setReady(!mySeatObj.ready)}
+                >
+                  {mySeatObj.ready ? '✅ Pronto! (cancelar)' : '🚀 ESTOU PRONTO!'}
+                </button>
+                {!mySeatObj.ready && (
+                  <small className="ready-helper-text">
+                    👆 Clique em <strong>ESTOU PRONTO</strong> para iniciar a partida
+                  </small>
+                )}
+              </div>
             )}
 
             {!mySeat && (
@@ -1255,18 +1285,20 @@ export const TableView: React.FC<TableViewProps> = ({
               }}
             />
 
-            <MatchReviewPanel
-              startFen={roomState.config.startFen}
-              moves={roomState.moves}
-              currentPly={reviewPly ?? roomState.moves.length}
-              whiteName={roomState.seats.w?.name ?? 'Brancas'}
-              blackName={roomState.seats.b?.name ?? 'Pretas'}
-              onJumpToPly={(ply) => {
-                sandbox.exitSandbox();
-                setReviewPly(ply === roomState.moves.length ? null : ply);
-              }}
-              onReviewArrowsChange={setReviewArrows}
-            />
+            <div ref={reviewAnchorRef}>
+              <MatchReviewPanel
+                startFen={roomState.config.startFen}
+                moves={roomState.moves}
+                currentPly={reviewPly ?? roomState.moves.length}
+                whiteName={roomState.seats.w?.name ?? 'Brancas'}
+                blackName={roomState.seats.b?.name ?? 'Pretas'}
+                onJumpToPly={(ply) => {
+                  sandbox.exitSandbox();
+                  setReviewPly(ply === roomState.moves.length ? null : ply);
+                }}
+                onReviewArrowsChange={setReviewArrows}
+              />
+            </div>
 
             <button
               type="button"
@@ -1594,19 +1626,49 @@ export const TableView: React.FC<TableViewProps> = ({
           )}
 
           {roomState.status === 'lobby' && mySeat && mySeatObj && (
-            <div className="quick-lobby-strip">
-              <button
-                type="button"
-                className={`btn btn-sm flex-1 ${mySeatObj.ready ? 'btn-secondary' : 'btn-primary'}`}
-                onClick={() => room.setReady(!mySeatObj.ready)}
-              >
-                {mySeatObj.ready ? '✅ Estou Pronto! (cancelar)' : '🚀 Estou Pronto!'}
-              </button>
+            <div
+              className={`quick-lobby-strip ${
+                !mySeatObj.ready ? 'ready-callout-banner' : 'ready-waiting-banner'
+              }`}
+            >
+              {!mySeatObj.ready ? (
+                <>
+                  <div className="ready-callout-copy">
+                    <strong>
+                      {roomState.seats.w && roomState.seats.b
+                        ? '⚡ Os dois sentaram! Falta você confirmar:'
+                        : '👋 Você sentou na cadeira!'}
+                    </strong>
+                    <small>Aperte o botão ao lado para começar o jogo</small>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm btn-ready-urgent"
+                    onClick={() => room.setReady(true)}
+                  >
+                    🚀 ESTOU PRONTO!
+                  </button>
+                </>
+              ) : (
+                <div className="row-wrap gap-xs align-center" style={{ width: '100%', justifyContent: 'space-between' }}>
+                  <span className="text-sm">
+                    ✅ <strong>Você está pronto!</strong> Aguardando o oponente...
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs"
+                    onClick={() => room.setReady(false)}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              )}
               {canEditConfig && (
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
                   onClick={() => setShowConfigModal(true)}
+                  title="Alterar Modo & Tempo"
                 >
                   ⚙️
                 </button>
@@ -1663,7 +1725,7 @@ export const TableView: React.FC<TableViewProps> = ({
               </div>
             )}
 
-            <div className="board-frame flex-1">
+            <div className="board-frame flex-1" style={{ position: 'relative' }}>
               <ChessBoard
                 fen={boardFen}
                 turn={getTurnFromFen(boardFen)}
@@ -1675,6 +1737,14 @@ export const TableView: React.FC<TableViewProps> = ({
                 drawLockAll={drawLockAll}
                 sandboxMode={sandbox.isActive}
                 confirmMove={devicePrefs.confirmMove}
+                checkmatedKingSquare={
+                  roomState.status === 'finished' &&
+                  roomState.result?.reason === 'checkmate' &&
+                  !isReviewing &&
+                  !sandbox.isActive
+                    ? getKingSquareInCheck(boardFen)
+                    : null
+                }
                 lastMove={boardLastMove}
                 pieceStyle={theme.pieceStyle}
                 showCoords={theme.showCoords}
@@ -1697,6 +1767,28 @@ export const TableView: React.FC<TableViewProps> = ({
                 onToggleArrowLock={handleToggleArrowLock}
                 onTruncateArrow={handleTruncateArrowById}
               />
+
+              {roomState.status === 'finished' && roomState.result && showEndOverlay && (
+                <GameEndOverlay
+                  winner={roomState.result.winner}
+                  reason={roomState.result.reason}
+                  whiteName={roomState.seats.w?.name ?? 'Brancas'}
+                  blackName={roomState.seats.b?.name ?? 'Pretas'}
+                  onDismiss={() => setShowEndOverlay(false)}
+                  onAnalyze={() => {
+                    setShowEndOverlay(false);
+                    setDesktopTab('match');
+                    if (window.innerWidth <= 920) {
+                      setMobileSheet('match');
+                    } else {
+                      window.setTimeout(
+                        () => reviewAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+                        80
+                      );
+                    }
+                  }}
+                />
+              )}
             </div>
           </div>
 
@@ -1760,6 +1852,36 @@ export const TableView: React.FC<TableViewProps> = ({
                     <span className="annotation-chip-x">✕</span>
                   </button>
                 ))}
+              </div>
+            </div>
+          )}
+
+          {roomState.status === 'finished' && roomState.result && (
+            <div className="mobile-postgame-bar">
+              <span>
+                {roomState.result.reason === 'checkmate' ? '👑 XEQUE-MATE!' : '🏁 Fim de jogo'}
+              </span>
+              <div className="row-wrap gap-xs">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-xs"
+                  onClick={() => {
+                    setDesktopTab('match');
+                    if (window.innerWidth <= 920) setMobileSheet('match');
+                    else reviewAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  }}
+                >
+                  🎓 Análise Completa
+                </button>
+                {mySeat && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-xs"
+                    onClick={() => room.requestRematch(swapRematch)}
+                  >
+                    🔁 Revanche
+                  </button>
+                )}
               </div>
             </div>
           )}
