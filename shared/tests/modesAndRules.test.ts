@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   addOrReconnectClient,
   applyPlayerMove,
+  CLASSIC_FEN,
+  computeFogVisibleSquares,
   createRoomState,
   DEFAULT_TIME_CONTROL,
   generateChess960Fen,
@@ -11,6 +13,7 @@ import {
   sitOnChair,
   updateRoomConfig,
   validateCustomFen,
+  validateMoveSequenceFromFen,
 } from '../src/index.js';
 
 describe('new modes, threefold repetition, takeback, and custom check validation', () => {
@@ -131,5 +134,32 @@ describe('new modes, threefold repetition, takeback, and custom check validation
     const minimalDuel = validateCustomFen('3nk3/4p3/8/8/8/8/4P3/3NK3 w - - 0 1');
     expect(minimalDuel.valid).toBe(true);
     expect(minimalDuel.warning).toBeUndefined();
+  });
+
+  it('computes accurate Fog of War visibility for White and Black', () => {
+    const whiteVis = computeFogVisibleSquares(CLASSIC_FEN, 'w');
+    // White sees ranks 1..4 on starting position, but NOT Black pieces on ranks 7..8
+    expect(whiteVis.has('e1')).toBe(true);
+    expect(whiteVis.has('e4')).toBe(true);
+    expect(whiteVis.has('f3')).toBe(true);
+    expect(whiteVis.has('e7')).toBe(false);
+    expect(whiteVis.has('e8')).toBe(false);
+
+    const blackVis = computeFogVisibleSquares(CLASSIC_FEN, 'b');
+    expect(blackVis.has('e8')).toBe(true);
+    expect(blackVis.has('e5')).toBe(true);
+    expect(blackVis.has('e1')).toBe(false);
+  });
+
+  it('strictly validates AI puzzle & opening move sequences via chess.js', () => {
+    const good = validateMoveSequenceFromFen('6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1', ['Rd8#']);
+    expect(good.ok).toBe(true);
+    if (good.ok) {
+      expect(good.normalizedUcis).toEqual(['d1d8']);
+      expect(good.endsInMate).toBe(true);
+    }
+
+    const bad = validateMoveSequenceFromFen(CLASSIC_FEN, ['e2e5']);
+    expect(bad.ok).toBe(false);
   });
 });

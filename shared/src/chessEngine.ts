@@ -226,3 +226,138 @@ export function replaySanMovesToFen(
     return null;
   }
 }
+
+/**
+ * Computes all visible squares for `viewerColor` in Fog of War (Dark Chess):
+ * - Every square occupied by viewer's own pieces
+ * - Every square reachable/attacked by viewer's own pieces (rays stop inclusively at the first blocking piece)
+ * - Pawns reveal 1 square ahead (+ 2nd square ahead from starting rank if 1st is empty) + diagonal capture squares
+ */
+export function computeFogVisibleSquares(fen: string, viewerColor: Color): Set<string> {
+  const visible = new Set<string>();
+  const files = 'abcdefgh';
+  const toSq = (f: number, r: number) => `${files[f]}${r + 1}`;
+  const inBounds = (f: number, r: number) => f >= 0 && f < 8 && r >= 0 && r < 8;
+
+  const board = new Map<string, PieceOnSquare>();
+  for (const p of getBoardPieces(fen)) {
+    board.set(p.square, p);
+  }
+
+  const addRay = (sf: number, sr: number, df: number, dr: number) => {
+    let f = sf + df;
+    let r = sr + dr;
+    while (inBounds(f, r)) {
+      const sq = toSq(f, r);
+      visible.add(sq);
+      if (board.has(sq)) break;
+      f += df;
+      r += dr;
+    }
+  };
+
+  for (const piece of board.values()) {
+    if (piece.color !== viewerColor) continue;
+    const f = files.indexOf(piece.square[0]);
+    const r = Number(piece.square[1]) - 1;
+    if (!inBounds(f, r)) continue;
+    visible.add(piece.square);
+
+    switch (piece.type) {
+      case 'p': {
+        const dir = viewerColor === 'w' ? 1 : -1;
+        const startRank = viewerColor === 'w' ? 1 : 6;
+        if (inBounds(f, r + dir)) {
+          const front1 = toSq(f, r + dir);
+          visible.add(front1);
+          if (r === startRank && !board.has(front1) && inBounds(f, r + dir * 2)) {
+            visible.add(toSq(f, r + dir * 2));
+          }
+        }
+        if (inBounds(f - 1, r + dir)) visible.add(toSq(f - 1, r + dir));
+        if (inBounds(f + 1, r + dir)) visible.add(toSq(f + 1, r + dir));
+        break;
+      }
+      case 'n': {
+        const jumps = [
+          [-2, -1], [-2, 1], [-1, -2], [-1, 2],
+          [1, -2], [1, 2], [2, -1], [2, 1],
+        ];
+        for (const [df, dr] of jumps) {
+          if (inBounds(f + df, r + dr)) visible.add(toSq(f + df, r + dr));
+        }
+        break;
+      }
+      case 'b': {
+        addRay(f, r, -1, -1);
+        addRay(f, r, -1, 1);
+        addRay(f, r, 1, -1);
+        addRay(f, r, 1, 1);
+        break;
+      }
+      case 'r': {
+        addRay(f, r, -1, 0);
+        addRay(f, r, 1, 0);
+        addRay(f, r, 0, -1);
+        addRay(f, r, 0, 1);
+        break;
+      }
+      case 'q': {
+        for (const df of [-1, 0, 1]) {
+          for (const dr of [-1, 0, 1]) {
+            if (df !== 0 || dr !== 0) addRay(f, r, df, dr);
+          }
+        }
+        break;
+      }
+      case 'k': {
+        for (const df of [-1, 0, 1]) {
+          for (const dr of [-1, 0, 1]) {
+            if ((df !== 0 || dr !== 0) && inBounds(f + df, r + dr)) {
+              visible.add(toSq(f + df, r + dr));
+            }
+          }
+        }
+        break;
+      }
+    }
+  }
+
+  return visible;
+}
+
+/**
+ * Validates a FEN + sequence of UCI or SAN moves against official chess.js rules.
+ * Used to strictly verify AI-generated Puzzle Packs & Opening Lessons before importing!
+ */
+export function validateMoveSequenceFromFen(
+  fen: string,
+  moves: readonly string[]
+): { ok: true; normalizedUcis: string[]; turn: Color; endsInMate: boolean } | { ok: false; error: string } {
+  try {
+    const chess = new Chess(fen);
+    const turn = chess.turn() as Color;
+    const normalizedUcis: string[] = [];
+    for (let i = 0; i < moves.length; i++) {
+      const raw = String(moves[i] ?? '').trim();
+      if (!raw) return { ok: false, error: `Lance #${i + 1} está vazio.` };
+      let applied = null;
+      if (/^[a-h][1-8][a-h][1-8][qrbn]?$/i.test(raw)) {
+        applied = chess.move({
+          from: raw.slice(0, 2).toLowerCase() as Square,
+          to: raw.slice(2, 4).toLowerCase() as Square,
+          promotion: (raw[4]?.toLowerCase() as Exclude<PieceSymbol, 'p' | 'k'> | undefined) ?? 'q',
+        });
+      } else {
+        applied = chess.move(raw);
+      }
+      if (!applied) {
+        return { ok: false, error: `Lance #${i + 1} ("${raw}") é ilegal nesta posição.` };
+      }
+      normalizedUcis.push(`${applied.from}${applied.to}${applied.promotion ?? ''}`);
+    }
+    return { ok: true, normalizedUcis, turn, endsInMate: chess.isCheckmate() };
+  } catch {
+    return { ok: false, error: 'Posição FEN inválida.' };
+  }
+}

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildGhostBoardPieces,
+  computeFogVisibleSquares,
   getBoardPieces,
   getKingSquareInCheck,
   getLegalTargetsFromSquare,
@@ -47,6 +48,8 @@ interface ChessBoardProps {
   confirmMove?: boolean;
   /** Square of the defeated King when the match ends in checkmate (topples the King on its side!) */
   checkmatedKingSquare?: string | null;
+  /** Fog of War mode: when set to a Color, hides all squares & enemy pieces outside that player's sight */
+  fogOfWarViewer?: Color | null;
   lastMove?: { from: string; to: string } | null;
   pieceStyle: PieceStyle;
   showCoords?: boolean;
@@ -84,6 +87,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   flipTopPieces = false,
   confirmMove = false,
   checkmatedKingSquare = null,
+  fogOfWarViewer = null,
   lastMove,
   pieceStyle,
   showCoords = true,
@@ -158,6 +162,11 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   }, [pieces]);
 
   const kingInCheckSq = useMemo(() => getKingSquareInCheck(fen), [fen]);
+
+  const fogVisibleSquares = useMemo(
+    () => (fogOfWarViewer ? computeFogVisibleSquares(fen, fogOfWarViewer) : null),
+    [fen, fogOfWarViewer]
+  );
 
   const legalTargets = useMemo(() => {
     if (!showLegalGuides || !selectedSquare || !isMyTurn) return [];
@@ -410,9 +419,10 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
           const row = Math.floor(idx / 8);
           const col = idx % 8;
           const light = isLightSquare(sq);
-          const isLast = lastMove && (lastMove.from === sq || lastMove.to === sq);
+          const isFogged = Boolean(fogVisibleSquares && !fogVisibleSquares.has(sq));
+          const isLast = !isFogged && lastMove && (lastMove.from === sq || lastMove.to === sq);
           const isSelected = selectedSquare === sq;
-          const isCheck = kingInCheckSq === sq;
+          const isCheck = !isFogged && kingInCheckSq === sq;
           const isCheckmatedSq = checkmatedKingSquare === sq;
           const isConfirmSq =
             pendingConfirm && (pendingConfirm.from === sq || pendingConfirm.to === sq);
@@ -425,7 +435,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                 isLast ? 'sq-last-move' : ''
               } ${isSelected ? 'sq-selected' : ''} ${isCheck ? 'sq-in-check' : ''} ${
                 isCheckmatedSq ? 'sq-checkmated-king' : ''
-              } ${isConfirmSq ? 'sq-pending-confirm' : ''}`}
+              } ${isConfirmSq ? 'sq-pending-confirm' : ''} ${isFogged ? 'sq-fogged' : ''}`}
             >
               {renderCoordLabels(sq, row, col)}
             </div>
@@ -446,6 +456,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
       {/* GPU-accelerated translate3d Pieces Layer (rotates top pieces 180° when tabletop mode is active) */}
       <div className="board-layer pointer-events-none">
         {pieces.map((p) => {
+          if (fogVisibleSquares && !fogVisibleSquares.has(p.square)) return null;
           const pos = squareToGridPos(p.square, orientation);
           const isBeingDragged = dragging?.from === p.square && dragging.moved;
           const topColor: Color | null =

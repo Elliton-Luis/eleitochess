@@ -4318,3 +4318,197 @@ select option {
   border-color: #f87171;
   background: rgba(239, 68, 68, 0.18);
 }
+
+/* ===== Mobile Anti-Missclick Screen Scroll Lock ===== */
+html.is-board-scroll-locked,
+body.is-board-scroll-locked {
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+  height: 100%;
+}
+
+.chess-board-root {
+  touch-action: none;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.mobile-lock-bar {
+  display: none;
+}
+
+@media (max-width: 920px) {
+  .mobile-lock-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: 10px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid var(--border-card);
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--text-muted);
+  }
+}
+
+/* ===== Fog of War (Xadrez Neblina) ===== */
+.chess-square.sq-fogged {
+  position: relative;
+  background: radial-gradient(circle at 35% 35%, #232836 0%, #10131a 68%, #090b10 100%) !important;
+  box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.65);
+}
+
+.chess-square.sq-fogged::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(148, 163, 184, 0.045) 0px,
+    rgba(148, 163, 184, 0.045) 6px,
+    transparent 6px,
+    transparent 12px
+  );
+}
+
+.chess-square.sq-fogged .coord-label {
+  color: rgba(148, 163, 184, 0.32) !important;
+}
+
+.fog-active-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 11px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(51, 65, 85, 0.45), rgba(15, 23, 42, 0.75));
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: #e2e8f0;
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+/* ===== Puzzle Rush & 30s Board Vision ===== */
+.rush-hud-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 8px;
+  padding: 8px;
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  border: 1.5px solid var(--border-card);
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.rush-hud-bar.flash-ok {
+  border-color: #4ade80;
+  background: rgba(34, 197, 94, 0.14);
+}
+
+.rush-hud-bar.flash-bad {
+  border-color: #f87171;
+  background: rgba(239, 68, 68, 0.18);
+}
+
+.rush-stat-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.rush-stat-pill strong {
+  font-size: 1rem;
+  color: var(--text-main);
+}
+
+.rush-stat-pill.urgent-clock {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fecaca;
+  animation: lowTimeShake 0.45s ease-in-out infinite;
+}
+
+.rush-stat-pill.urgent-clock strong {
+  color: #f87171;
+}
+
+.rush-board-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(9, 11, 16, 0.76);
+  backdrop-filter: blur(5px);
+  border-radius: var(--board-radius, 12px);
+}
+
+.rush-overlay-card {
+  width: min(100%, 360px);
+  padding: 20px;
+  border-radius: 16px;
+  background: var(--bg-card);
+  border: 1.5px solid var(--border-card);
+  text-align: center;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+}
+
+.rush-overlay-card h2 {
+  margin: 0;
+}
+
+.rush-final-score {
+  font-size: 3.2rem;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--accent);
+}
+
+.vision-target-banner {
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  border: 1.5px solid color-mix(in srgb, var(--accent) 55%, var(--border-card));
+  text-align: center;
+}
+
+.vision-coord-huge {
+  display: inline-block;
+  padding: 2px 16px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #0b0e0a;
+  font-size: 1.85rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+
+.vision-sq-btn {
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.vision-sq-btn.vision-hit-ok {
+  box-shadow: inset 0 0 0 4px #22c55e, inset 0 0 22px rgba(34, 197, 94, 0.55) !important;
+}
+
+.vision-sq-btn.vision-hit-bad {
+  box-shadow: inset 0 0 0 4px #ef4444, inset 0 0 22px rgba(239, 68, 68, 0.55) !important;
+}

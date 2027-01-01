@@ -69,6 +69,14 @@ export const GAME_MODES: readonly GameModePreset[] = [
     fen: CLASSIC_FEN,
   },
   {
+    id: 'fog-of-war',
+    name: '🌫️ Xadrez Neblina (Fog of War)',
+    shortLabel: 'Neblina',
+    description:
+      'Você só enxerga suas peças e as casas que elas alcançam — o resto do tabuleiro fica oculto na névoa!',
+    fen: CLASSIC_FEN,
+  },
+  {
     id: 'horde',
     name: 'Horda de Peões',
     shortLabel: 'Horda',

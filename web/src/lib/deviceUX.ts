@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, type RefObject } from 'react';
 
 export interface DevicePrefs {
   /** Anti-Missclick mode: requires confirming move before sending (OFF by default) */
@@ -7,6 +7,8 @@ export interface DevicePrefs {
   haptics: boolean;
   /** Keep screen awake during matches via Screen Wake Lock API (ON by default) */
   wakeLock: boolean;
+  /** Lock page scroll on mobile during active matches so touching/dragging pieces never causes missclicks (ON by default) */
+  boardScrollLock: boolean;
 }
 
 const PREFS_KEY = 'eleitochess_device_prefs_v1';
@@ -15,6 +17,7 @@ const DEFAULT_PREFS: DevicePrefs = {
   confirmMove: false,
   haptics: true,
   wakeLock: true,
+  boardScrollLock: true,
 };
 
 const listeners = new Set<(prefs: DevicePrefs) => void>();
@@ -28,6 +31,10 @@ export function loadDevicePrefs(): DevicePrefs {
       confirmMove: Boolean(parsed.confirmMove ?? DEFAULT_PREFS.confirmMove),
       haptics: parsed.haptics !== undefined ? Boolean(parsed.haptics) : DEFAULT_PREFS.haptics,
       wakeLock: parsed.wakeLock !== undefined ? Boolean(parsed.wakeLock) : DEFAULT_PREFS.wakeLock,
+      boardScrollLock:
+        parsed.boardScrollLock !== undefined
+          ? Boolean(parsed.boardScrollLock)
+          : DEFAULT_PREFS.boardScrollLock,
     };
   } catch {
     return { ...DEFAULT_PREFS };
@@ -141,4 +148,47 @@ export function useScreenWakeLock(active: boolean): void {
       release();
     };
   }, [active]);
+}
+
+/**
+ * Locks viewport scroll & touch pull-to-refresh on mobile screens (<= 920px) during active games
+ * so dragging or tapping pieces never moves the screen and causes missclicks.
+ * Touch scrolling inside open modals (.modal-card) remains allowed!
+ */
+export function useMobileBoardScrollLock(
+  locked: boolean,
+  anchorRef?: RefObject<HTMLElement | null>
+): void {
+  useEffect(() => {
+    if (!locked || typeof window === 'undefined') return;
+    const isMobileViewport = window.matchMedia('(max-width: 920px)').matches;
+    if (!isMobileViewport) return;
+
+    // Gently frame the board in view before locking scroll
+    anchorRef?.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+    const html = document.documentElement;
+    const body = document.body;
+    html.classList.add('is-board-scroll-locked');
+    body.classList.add('is-board-scroll-locked');
+
+    const preventAccidentalTouchScroll = (e: TouchEvent) => {
+      const target = e.target as HTMLElement | null;
+      // Allow scrolling inside open modals, horizontal strips, or move lists when intentionally opened
+      if (target?.closest('.modal-card, .modal-body, .review-timeline-strip, .moves-list')) {
+        return;
+      }
+      if (e.cancelable) {
+        e.preventDefault();
+      }
+    };
+
+    document.addEventListener('touchmove', preventAccidentalTouchScroll, { passive: false });
+
+    return () => {
+      html.classList.remove('is-board-scroll-locked');
+      body.classList.remove('is-board-scroll-locked');
+      document.removeEventListener('touchmove', preventAccidentalTouchScroll);
+    };
+  }, [locked, anchorRef]);
 }

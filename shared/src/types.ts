@@ -7,6 +7,7 @@ export type GameModeId =
   | 'classic'
   | 'chess960'
   | 'king-of-the-hill'
+  | 'fog-of-war'
   | 'horde'
   | 'all-queens'
   | 'all-pawns'

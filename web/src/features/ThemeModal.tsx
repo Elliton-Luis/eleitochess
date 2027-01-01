@@ -899,6 +899,20 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
                 <label className="checkbox-card">
                   <input
                     type="checkbox"
+                    checked={devicePrefs.boardScrollLock}
+                    onChange={(e) => updateDevicePref({ boardScrollLock: e.target.checked })}
+                  />
+                  <div>
+                    <strong>🔒 Travar rolagem da tela durante a partida (Celular)</strong>
+                    <div className="muted-text text-sm">
+                      Impede a tela de mexer ou puxar quando você arrasta ou toca nas peças — adeus missclicks! (Pode destravar com 1 toque a qualquer momento.)
+                    </div>
+                  </div>
+                </label>
+
+                <label className="checkbox-card">
+                  <input
+                    type="checkbox"
                     checked={devicePrefs.confirmMove}
                     onChange={(e) => updateDevicePref({ confirmMove: e.target.checked })}
                   />

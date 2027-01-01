@@ -11,6 +11,7 @@ import {
   type PieceSymbol,
 } from '@eleitochess/shared';
 import { ChessBoard } from '../board/ChessBoard.tsx';
+import { loadAiOpenings, loadAiPuzzles } from '../lib/aiTrainingPacks.ts';
 import { playChessSfx } from '../lib/sound.ts';
 import type { EleitoTheme } from '../lib/themes.ts';
 import {
@@ -24,8 +25,21 @@ import {
   type ChessPuzzle,
   type OpeningLesson,
 } from '../lib/trainingData.ts';
+import {
+  AiTrainingPackModal,
+  BoardVisionPanel,
+  PuzzleRushPanel,
+} from './TrainingRushAndVision.tsx';
 
-export type TrainingTab = 'daily' | 'mate1' | 'theres-mate' | 'patterns' | 'openings' | 'endgames';
+export type TrainingTab =
+  | 'daily'
+  | 'rush'
+  | 'vision'
+  | 'mate1'
+  | 'theres-mate'
+  | 'patterns'
+  | 'openings'
+  | 'endgames';
 
 interface TrainingViewProps {
   theme: EleitoTheme;
@@ -72,6 +86,11 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
   const [dailyPuzzle, setDailyPuzzle] = useState<ChessPuzzle>(HARD_DAILY_FALLBACK);
   const [dailySource, setDailySource] = useState<'loading' | 'lichess' | 'offline'>('loading');
 
+  // AI-generated custom puzzles & openings saved in localStorage
+  const [aiPuzzles, setAiPuzzles] = useState<ChessPuzzle[]>(() => loadAiPuzzles());
+  const [aiOpenings, setAiOpenings] = useState<OpeningLesson[]>(() => loadAiOpenings());
+  const [showAiPackModal, setShowAiPackModal] = useState(false);
+
   // Active selection indices per puzzle category
   const [mate1Idx, setMate1Idx] = useState(0);
   const [theresIdx, setTheresIdx] = useState(0);
@@ -111,15 +130,33 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
     };
   }, []);
 
+  const combinedPatterns = useMemo(
+    () => [...aiPuzzles, ...PATTERN_FINISH_PUZZLES],
+    [aiPuzzles]
+  );
+
+  const combinedOpenings = useMemo(
+    () => [...aiOpenings, ...OPENING_LESSONS],
+    [aiOpenings]
+  );
+
+  const rushPool = useMemo(() => {
+    const map = new Map<string, ChessPuzzle>();
+    for (const p of [...aiPuzzles, ...MATE_IN_1_PUZZLES, ...PATTERN_FINISH_PUZZLES, ...ALL_THERES_MATE_PUZZLES]) {
+      if (!map.has(p.id)) map.set(p.id, p);
+    }
+    return Array.from(map.values());
+  }, [aiPuzzles]);
+
   const activePuzzle: ChessPuzzle | null = useMemo(() => {
     if (tab === 'daily') return dailyPuzzle;
     if (tab === 'mate1') return MATE_IN_1_PUZZLES[mate1Idx % MATE_IN_1_PUZZLES.length];
     if (tab === 'theres-mate') return ALL_THERES_MATE_PUZZLES[theresIdx % ALL_THERES_MATE_PUZZLES.length];
-    if (tab === 'patterns') return PATTERN_FINISH_PUZZLES[patternIdx % PATTERN_FINISH_PUZZLES.length];
+    if (tab === 'patterns') return combinedPatterns[patternIdx % combinedPatterns.length];
     return null;
-  }, [tab, dailyPuzzle, mate1Idx, theresIdx, patternIdx]);
+  }, [tab, dailyPuzzle, mate1Idx, theresIdx, patternIdx, combinedPatterns]);
 
-  const activeOpening: OpeningLesson = OPENING_LESSONS[openingIdx % OPENING_LESSONS.length];
+  const activeOpening: OpeningLesson = combinedOpenings[openingIdx % combinedOpenings.length];
 
   const resetPuzzleBoard = useCallback((p: ChessPuzzle) => {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
@@ -357,7 +394,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
   const nextPuzzleInTab = () => {
     if (tab === 'mate1') setMate1Idx((i) => (i + 1) % MATE_IN_1_PUZZLES.length);
     else if (tab === 'theres-mate') setTheresIdx((i) => (i + 1) % ALL_THERES_MATE_PUZZLES.length);
-    else if (tab === 'patterns') setPatternIdx((i) => (i + 1) % PATTERN_FINISH_PUZZLES.length);
+    else if (tab === 'patterns') setPatternIdx((i) => (i + 1) % combinedPatterns.length);
   };
 
   const mateKingSq =
@@ -374,6 +411,14 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
           <span className="badge-accent">🔥 Sequência: {streak}</span>
         </div>
         <div className="topbar-actions">
+          <button
+            type="button"
+            className="btn btn-primary btn-xs"
+            onClick={() => setShowAiPackModal(true)}
+            title="Copie um prompt pra IA gerar pacotes de puzzles ou aberturas personalizadas!"
+          >
+            🤖 <span className="hide-xs">Criar com IA</span>
+          </button>
           <button type="button" className="btn btn-secondary btn-xs" onClick={onOpenThemes}>
             🎨 <span className="hide-xs">Visual</span>
           </button>
@@ -387,6 +432,8 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
         {(
           [
             ['daily', '📅 Desafio do Dia'],
+            ['rush', '⚡ Rush 3min'],
+            ['vision', '👁️ Visão 30s'],
             ['mate1', '⚡ Mate em 1'],
             ['theres-mate', '🔥 Há Mate!'],
             ['patterns', '🎯 Finalizações'],
@@ -405,7 +452,11 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
         ))}
       </div>
 
-      {tab === 'endgames' ? (
+      {tab === 'rush' ? (
+        <PuzzleRushPanel theme={theme} pool={rushPool} />
+      ) : tab === 'vision' ? (
+        <BoardVisionPanel theme={theme} />
+      ) : tab === 'endgames' ? (
         <main className="endgames-catalog-shell stack-md">
           <div className="panel-card stack-xs">
             <h2 style={{ margin: 0 }}>🏁 Só Finais & Conversões (sem abertura!)</h2>
@@ -517,9 +568,18 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
 
           <aside className="stack-sm">
             <div className="panel-card stack-sm">
-              <h3>📖 Escolha uma Abertura para Treinar</h3>
+              <div className="row-wrap align-center" style={{ justifyContent: 'space-between' }}>
+                <h3>📖 Escolha uma Abertura ({combinedOpenings.length})</h3>
+                <button
+                  type="button"
+                  className="chip-btn chip-xs"
+                  onClick={() => setShowAiPackModal(true)}
+                >
+                  + Criar com IA
+                </button>
+              </div>
               <div className="stack-xs">
-                {OPENING_LESSONS.map((op, i) => (
+                {combinedOpenings.map((op, i) => (
                   <button
                     key={op.id}
                     type="button"
@@ -674,14 +734,14 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                       ? `⚡ Mates em 1 (${mate1Idx + 1}/${MATE_IN_1_PUZZLES.length})`
                       : tab === 'theres-mate'
                         ? `🔥 Há Mate! (${theresIdx + 1}/${ALL_THERES_MATE_PUZZLES.length})`
-                        : `🎯 Finalizações Famosas (${patternIdx + 1}/${PATTERN_FINISH_PUZZLES.length})`}
+                        : `🎯 Finalizações & IA (${patternIdx + 1}/${combinedPatterns.length})`}
                   </h3>
                   <div className="stack-xs">
                     {(tab === 'mate1'
                       ? MATE_IN_1_PUZZLES
                       : tab === 'theres-mate'
                         ? ALL_THERES_MATE_PUZZLES
-                        : PATTERN_FINISH_PUZZLES
+                        : combinedPatterns
                     ).map((p, i) => {
                       const active =
                         (tab === 'mate1' && mate1Idx === i) ||
@@ -711,6 +771,16 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
             </aside>
           </main>
         )
+      )}
+
+      {showAiPackModal && (
+        <AiTrainingPackModal
+          aiPuzzles={aiPuzzles}
+          aiOpenings={aiOpenings}
+          onPuzzlesChanged={setAiPuzzles}
+          onOpeningsChanged={setAiOpenings}
+          onClose={() => setShowAiPackModal(false)}
+        />
       )}
     </div>
   );

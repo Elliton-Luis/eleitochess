@@ -233,12 +233,12 @@ export const HELP_TOPICS: ReadonlyArray<HelpTopic> = [
       'Saia do comum com Chess960, Rei da Colina, Horda, Só Rainhas, Duelo (K+N+P) ou monte seu próprio tabuleiro!',
     bullets: [
       'No modal de Modos, o tabuleiro 8×8 aparece sempre ao vivo refletindo o modo escolhido — clique em qualquer peça para editar o layout!',
-      'Duelo (K+N+P): 1 Rei, 1 Cavalo e 1 Peão de cada lado para finais intensos.',
+      '🌫️ Xadrez Neblina (Fog of War): você só vê suas peças e as casas que elas alcançam — tensão pura entre amigos e contra o Bot!',
       'Validação dupla de xeque: bloqueia posições ilegais (rei rival em xeque na sua vez) e avisa em vermelho se o rei de quem começa já está em xeque.',
     ],
     keywords: [
-      'modo', 'modos', 'variante', 'chess960', '960', 'rei da colina', 'colina', 'horda',
-      'so rainhas', 'so peoes', 'caos', 'cavalos', 'duelo', 'personalizado', 'editor', 'montar', 'fen', 'xeque inicial',
+      'modo', 'modos', 'variante', 'chess960', '960', 'rei da colina', 'colina', 'neblina', 'fog of war', 'dark chess',
+      'horda', 'so rainhas', 'so peoes', 'caos', 'cavalos', 'duelo', 'personalizado', 'editor', 'montar', 'fen', 'xeque inicial',
     ],
   },
   {
@@ -340,15 +340,17 @@ export const HELP_TOPICS: ReadonlyArray<HelpTopic> = [
     summary:
       'Treine o Desafio Difícil do Dia ao vivo do Lichess, Mate em 1, "Há Mate!", Smothered Mate, Alien Gambit, Caro-Kann e Só Finais vs Stockfish — além do Modo Treino 2/2 ao vivo!',
     bullets: [
-      '📅 Desafio do Dia (Difícil): puxa o problema diário oficial do Lichess (ou um desafio Mestre offline). Inclui ⚡ Mate em 1, 🔥 Há Mate! (sem spoiler de quantos lances!) e 🎯 Finalizações (Smothered Mate, Anastásia, Ópera, Boden).',
-      '📖 Aberturas & 🏁 Só Finais: pratique passo a passo Alien Gambit, Caro-Kann, Fígado Frito e Sistema Londres, ou pule a abertura e treine só finais/conversões direto contra o Stockfish!',
-      '🤝 Treino 2/2 Online & 🏳️ Desistir: em mesas online, a barra de avaliação + seta vermelha do pior lance só aparecem ao vivo se OS DOIS jogadores aprovarem (desligado por padrão). E você também pode desistir em partidas offline!',
+      '📅 Desafio do Dia (Difícil) do Lichess + ⚡ Rush 3 Minutos / Sobrevivência (3 vidas + Card PNG de recorde) + 👁️ Visão 30s (Aim Trainer de Coordenadas e Peças Soltas)!',
+      '🤖 Criar Puzzles & Aberturas com IA: copie o prompt pronto, peça pacotes de mates ou aberturas à sua IA e importe com validação real no motor chess.js!',
+      '🤝 Treino 2/2 Online & 🔒 Travar Tela no Celular: eval + pior lance só aparecem se os 2 aprovarem; no celular a tela trava no tabuleiro durante a partida para zerar missclicks!',
     ],
     keywords: [
       'puzzle', 'puzzles', 'treino', 'arena', 'desafio do dia', 'lichess', 'mate em 1', 'ha mate',
       'theres mate', 'finalizacoes', 'smothered mate', 'philidor', 'anastasia', 'opera', 'boden',
       'abertura', 'aberturas', 'alien gambit', 'caro kann', 'fried liver', 'londres', 'finais',
       'so finais', 'endgame', 'eval bar', 'pior lance ao vivo', '2/2', 'acordo', 'desistir', 'jogar daqui',
+      'rush', '3 minutos', 'sobrevivencia', 'vidas', 'recorde', 'visao', '30s', 'coordenadas', 'peca solta',
+      'travar tela', 'scroll lock', 'missclick', 'tela mexe', 'criar puzzles ia',
     ],
   },
 ];

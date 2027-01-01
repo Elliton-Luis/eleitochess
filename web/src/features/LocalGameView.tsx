@@ -43,6 +43,7 @@ import {
   loadDevicePrefs,
   saveDevicePrefs,
   subscribeDevicePrefs,
+  useMobileBoardScrollLock,
   useScreenWakeLock,
   type DevicePrefs,
 } from '../lib/deviceUX.ts';
@@ -161,8 +162,20 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
   const turn = getTurnFromFen(fen);
   const isPlaying = result === null;
   const botColor: Color = humanColor === 'w' ? 'b' : 'w';
+  const [mobileLockPaused, setMobileLockPaused] = useState(false);
+  const boardStageRef = useRef<HTMLDivElement | null>(null);
 
   useScreenWakeLock(isPlaying);
+  useMobileBoardScrollLock(
+    Boolean(
+      isPlaying &&
+        devicePrefs.boardScrollLock &&
+        !mobileLockPaused &&
+        !showConfigModal &&
+        !showMoreMenu
+    ),
+    boardStageRef
+  );
 
   useEffect(() => {
     return () => {
@@ -715,7 +728,40 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
             renderLocalPlayerCard(topColor)
           )}
 
-          <div className="board-stage-eval-row">
+          {isPlaying && config.modeId === 'fog-of-war' && (
+            <div className="fog-active-banner">
+              <span>
+                🌫️ <strong>Xadrez Neblina</strong> — você só vê casas alcançáveis pelas suas peças!
+              </span>
+            </div>
+          )}
+
+          {isPlaying && (
+            <div className="mobile-lock-bar">
+              <span>
+                {devicePrefs.boardScrollLock && !mobileLockPaused
+                  ? '🔒 Tela travada (zero missclick)'
+                  : '🔓 Tela livre para rolar'}
+              </span>
+              <button
+                type="button"
+                className="btn btn-secondary btn-xs"
+                onClick={() => {
+                  if (!devicePrefs.boardScrollLock) {
+                    const next = saveDevicePrefs({ ...devicePrefs, boardScrollLock: true });
+                    setDevicePrefs(next);
+                    setMobileLockPaused(false);
+                  } else {
+                    setMobileLockPaused((p) => !p);
+                  }
+                }}
+              >
+                {devicePrefs.boardScrollLock && !mobileLockPaused ? '🔓 Destravar' : '🔒 Travar tela'}
+              </button>
+            </div>
+          )}
+
+          <div ref={boardStageRef} className="board-stage-eval-row">
             {sfEnabled && !isPlaying && (
               <div className="eval-bar-vertical">
                 <div className="eval-bar-black" style={{ height: `${100 - whitePct}%` }} />
@@ -743,6 +789,16 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
                   (autoFlipSolo || faceToFacePieces)
                 }
                 confirmMove={devicePrefs.confirmMove}
+                fogOfWarViewer={
+                  isPlaying &&
+                  config.modeId === 'fog-of-war' &&
+                  !isReviewing &&
+                  !sandbox.isActive
+                    ? kind === 'vs-bot'
+                      ? humanColor
+                      : turn
+                    : null
+                }
                 checkmatedKingSquare={
                   result?.reason === 'checkmate' && !isReviewing && !sandbox.isActive
                     ? getKingSquareInCheck(activeFen)

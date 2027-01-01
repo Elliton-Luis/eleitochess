@@ -48,6 +48,7 @@ import {
   loadDevicePrefs,
   saveDevicePrefs,
   subscribeDevicePrefs,
+  useMobileBoardScrollLock,
   useScreenWakeLock,
   type DevicePrefs,
 } from '../lib/deviceUX.ts';
@@ -175,9 +176,22 @@ export const TableView: React.FC<TableViewProps> = ({
   const [sfxMuted, setSfxMutedState] = useState(() => isSfxMuted());
   const [walletCoins, setWalletCoins] = useState(() => getWalletBalance());
   const [h2hTick, setH2hTick] = useState(0);
+  const [mobileLockPaused, setMobileLockPaused] = useState(false);
+  const boardStageRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => subscribeDevicePrefs(setDevicePrefs), []);
   useScreenWakeLock(roomState?.status === 'playing');
+  useMobileBoardScrollLock(
+    Boolean(
+      roomState?.status === 'playing' &&
+        mySeat &&
+        devicePrefs.boardScrollLock &&
+        !mobileLockPaused &&
+        !showConfigModal &&
+        !showMoreMenu
+    ),
+    boardStageRef
+  );
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -1826,7 +1840,43 @@ export const TableView: React.FC<TableViewProps> = ({
             renderPlayerCard(topColor)
           )}
 
-          <div className="board-stage-eval-row">
+          {roomState.status === 'playing' && roomState.config.modeId === 'fog-of-war' && (
+            <div className="fog-active-banner">
+              <span>
+                🌫️ <strong>Xadrez Neblina</strong> —{' '}
+                {mySeat
+                  ? 'você só vê casas alcançáveis pelas suas peças!'
+                  : 'visão de espectador (sem neblina).'}
+              </span>
+            </div>
+          )}
+
+          {roomState.status === 'playing' && mySeat && (
+            <div className="mobile-lock-bar">
+              <span>
+                {devicePrefs.boardScrollLock && !mobileLockPaused
+                  ? '🔒 Tela travada (zero missclick)'
+                  : '🔓 Tela livre para rolar'}
+              </span>
+              <button
+                type="button"
+                className="btn btn-secondary btn-xs"
+                onClick={() => {
+                  if (!devicePrefs.boardScrollLock) {
+                    const next = saveDevicePrefs({ ...devicePrefs, boardScrollLock: true });
+                    setDevicePrefs(next);
+                    setMobileLockPaused(false);
+                  } else {
+                    setMobileLockPaused((p) => !p);
+                  }
+                }}
+              >
+                {devicePrefs.boardScrollLock && !mobileLockPaused ? '🔓 Destravar' : '🔒 Travar tela'}
+              </button>
+            </div>
+          )}
+
+          <div ref={boardStageRef} className="board-stage-eval-row">
             {showLiveEvalBar && (
               <div className="eval-bar-vertical">
                 <div className="eval-bar-black" style={{ height: `${100 - whitePct}%` }} />
@@ -1849,6 +1899,14 @@ export const TableView: React.FC<TableViewProps> = ({
                 drawLockAll={drawLockAll}
                 sandboxMode={sandbox.isActive}
                 confirmMove={devicePrefs.confirmMove}
+                fogOfWarViewer={
+                  roomState.status === 'playing' &&
+                  roomState.config.modeId === 'fog-of-war' &&
+                  !isReviewing &&
+                  !sandbox.isActive
+                    ? mySeat
+                    : null
+                }
                 checkmatedKingSquare={
                   roomState.status === 'finished' &&
                   roomState.result?.reason === 'checkmate' &&
