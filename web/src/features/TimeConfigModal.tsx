@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import {
   formatTimeControlLabel,
   GAME_MODES,
+  generateChess960Fen,
+  getModePreset,
   sanitizeTimeControl,
   validateCustomFen,
   type GameModeId,
@@ -60,8 +62,29 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
   );
 
   const [modeId, setModeId] = useState<GameModeId>(config.modeId);
-  const [customFen, setCustomFen] = useState<string>(config.startFen);
+  const [previewFen, setPreviewFen] = useState<string>(() =>
+    config.modeId === 'chess960' && config.startFen === getModePreset('classic').fen
+      ? generateChess960Fen()
+      : config.startFen
+  );
   const [customValid, setCustomValid] = useState<boolean>(true);
+
+  const selectMode = (nextMode: GameModeId) => {
+    setModeId(nextMode);
+    if (nextMode === 'custom') {
+      // Keep the current board layout so the player can edit directly from whatever mode they had!
+      const check = validateCustomFen(previewFen);
+      setCustomValid(check.valid);
+      return;
+    }
+    if (nextMode === 'chess960') {
+      setPreviewFen(generateChess960Fen());
+      setCustomValid(true);
+      return;
+    }
+    setPreviewFen(getModePreset(nextMode).fen);
+    setCustomValid(true);
+  };
 
   const currentTc: TimeControlConfig = sanitizeTimeControl({
     unlimited,
@@ -79,7 +102,7 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (modeId === 'custom') {
-      const check = validateCustomFen(customFen);
+      const check = validateCustomFen(previewFen);
       if (!check.valid) return;
       onApply({ timeControl: currentTc, modeId: 'custom', customFen: check.normalizedFen });
       onClose();
@@ -119,14 +142,14 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
 
         <form onSubmit={handleSubmit} className="modal-body stack-md">
           {tab === 'mode' && (
-            <div className="section-block stack-sm">
+            <div className="section-block stack-md">
               <div className="mode-grid">
                 {GAME_MODES.map((m) => (
                   <button
                     key={m.id}
                     type="button"
                     className={`mode-card ${modeId === m.id ? 'active' : ''}`}
-                    onClick={() => setModeId(m.id)}
+                    onClick={() => selectMode(m.id)}
                   >
                     <strong>{m.name}</strong>
                     <span>{m.description}</span>
@@ -135,23 +158,26 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
                 <button
                   type="button"
                   className={`mode-card ${modeId === 'custom' ? 'active' : ''}`}
-                  onClick={() => setModeId('custom')}
+                  onClick={() => selectMode('custom')}
                 >
                   <strong>🎨 Personalizado (Editor Visual)</strong>
                   <span>Clique nas casas e monte seu próprio exército livremente!</span>
                 </button>
               </div>
 
-              {modeId === 'custom' && (
-                <CustomBoardEditor
-                  initialFen={customFen}
-                  pieceStyle={pieceStyle}
-                  onChangeFen={(fen, valid) => {
-                    setCustomFen(fen);
-                    setCustomValid(valid);
-                  }}
-                />
-              )}
+              {/* Board is ALWAYS visible showing the exact selected mode & editable in 1 click! */}
+              <CustomBoardEditor
+                fen={previewFen}
+                modeId={modeId}
+                editable={modeId === 'custom'}
+                pieceStyle={pieceStyle}
+                onRequestEdit={() => selectMode('custom')}
+                onReroll960={() => setPreviewFen(generateChess960Fen())}
+                onChangeFen={(fen, valid) => {
+                  setPreviewFen(fen);
+                  setCustomValid(valid);
+                }}
+              />
             </div>
           )}
 

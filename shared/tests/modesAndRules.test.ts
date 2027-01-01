@@ -13,7 +13,7 @@ import {
   validateCustomFen,
 } from '../src/index.js';
 
-describe('new modes, threefold repetition, and takeback', () => {
+describe('new modes, threefold repetition, takeback, and custom check validation', () => {
   it('defaults to 10 minutes with no increment (10 + 0)', () => {
     expect(DEFAULT_TIME_CONTROL).toEqual({
       initialMs: 600_000,
@@ -32,7 +32,7 @@ describe('new modes, threefold repetition, and takeback', () => {
       expect(backRank).toHaveLength(8);
       const b1 = backRank.indexOf('b');
       const b2 = backRank.lastIndexOf('b');
-      expect((b1 + b2) % 2).toBe(1); // Opposite square colors
+      expect((b1 + b2) % 2).toBe(1);
 
       const r1 = backRank.indexOf('r');
       const k = backRank.indexOf('k');
@@ -57,7 +57,6 @@ describe('new modes, threefold repetition, and takeback', () => {
     setSeatReady(state, 'w', true, 2000);
     setSeatReady(state, 'b', true, 2000);
 
-    // Put kings near center for quick KOTH test
     state.fen = '7k/8/8/8/8/4K3/8/8 w - - 0 1';
     const res = applyPlayerMove(state, 'w', 'e3', 'e4', undefined, 2500);
     expect(res.ok).toBe(true);
@@ -75,15 +74,12 @@ describe('new modes, threefold repetition, and takeback', () => {
     setSeatReady(state, 'w', true, 2000);
     setSeatReady(state, 'b', true, 2000);
 
-    // Starting position = occurrence #1
-    // Cycle 1 -> back to starting position = occurrence #2
     applyPlayerMove(state, 'w', 'g1', 'f3', undefined, 2100);
     applyPlayerMove(state, 'b', 'g8', 'f6', undefined, 2200);
     applyPlayerMove(state, 'w', 'f3', 'g1', undefined, 2300);
     applyPlayerMove(state, 'b', 'f6', 'g8', undefined, 2400);
     expect(state.status).toBe('playing');
 
-    // Cycle 2 -> back to starting position = occurrence #3 -> automatic threefold draw!
     applyPlayerMove(state, 'w', 'g1', 'f3', undefined, 2500);
     applyPlayerMove(state, 'b', 'g8', 'f6', undefined, 2600);
     applyPlayerMove(state, 'w', 'f3', 'g1', undefined, 2700);
@@ -103,22 +99,37 @@ describe('new modes, threefold repetition, and takeback', () => {
     setSeatReady(state, 'w', true, 2000);
     setSeatReady(state, 'b', true, 2000);
 
-    // Cannot takeback before any move
     expect(offerOrAcceptTakeback(state, 'w', 2050).ok).toBe(false);
 
     applyPlayerMove(state, 'w', 'e2', 'e4', undefined, 2100);
     expect(state.moves).toHaveLength(1);
     expect(state.turn).toBe('b');
 
-    // White asks for takeback -> pending
     expect(offerOrAcceptTakeback(state, 'w', 2200)).toEqual({ ok: true, accepted: false });
     expect(state.takebackOfferBy).toBe('w');
 
-    // Black accepts -> reverts e4 and restores White's turn!
     expect(offerOrAcceptTakeback(state, 'b', 2300)).toEqual({ ok: true, accepted: true });
     expect(state.moves).toHaveLength(0);
     expect(state.turn).toBe('w');
     expect(state.fen).toBe(state.config.startFen);
     expect(state.takebackOfferBy).toBeNull();
+  });
+
+  it('rejects custom FEN when opponent king starts in check, and warns when mover king starts in check', () => {
+    // White to move, Black king on e8 attacked by White rook on e1 -> ILLEGAL!
+    const illegalOppCheck = validateCustomFen('4k3/8/8/8/8/8/8/4R1K1 w - - 0 1');
+    expect(illegalOppCheck.valid).toBe(false);
+    expect(illegalOppCheck.error).toBeTruthy();
+
+    // Black to move, Black king on e8 attacked by White rook on e1 -> VALID with RED warning!
+    const moverInCheck = validateCustomFen('4k3/8/8/8/8/8/8/4R1K1 b - - 0 1');
+    expect(moverInCheck.valid).toBe(true);
+    expect(moverInCheck.warning).toContain('XEQUE');
+    expect(moverInCheck.kingInCheckSquare).toBe('e8');
+
+    // K + N + P minimal duel preset -> VALID without warning!
+    const minimalDuel = validateCustomFen('3nk3/4p3/8/8/8/8/4P3/3NK3 w - - 0 1');
+    expect(minimalDuel.valid).toBe(true);
+    expect(minimalDuel.warning).toBeUndefined();
   });
 });

@@ -113,6 +113,9 @@ export interface FenValidationResult {
   valid: boolean;
   normalizedFen?: string;
   error?: string;
+  /** Non-blocking red warning when the side-to-move's King starts in check */
+  warning?: string;
+  kingInCheckSquare?: string | null;
 }
 
 export function validateCustomFen(rawFen: string): FenValidationResult {
@@ -131,24 +134,56 @@ export function validateCustomFen(rawFen: string): FenValidationResult {
     const board = chess.board();
     let whiteKings = 0;
     let blackKings = 0;
+    let whiteKingSq: string | null = null;
+    let blackKingSq: string | null = null;
     for (const row of board) {
       for (const cell of row) {
         if (cell?.type === 'k') {
-          if (cell.color === 'w') whiteKings++;
-          else blackKings++;
+          if (cell.color === 'w') {
+            whiteKings++;
+            whiteKingSq = cell.square;
+          } else {
+            blackKings++;
+            blackKingSq = cell.square;
+          }
         }
       }
     }
-    if (whiteKings !== 1 || blackKings !== 1) {
+    if (whiteKings !== 1 || blackKings !== 1 || !whiteKingSq || !blackKingSq) {
       return {
         valid: false,
         error: 'A posição precisa ter exatamente 1 Rei branco e 1 Rei preto.',
       };
     }
-    if (chess.isGameOver()) {
-      return { valid: false, error: 'Essa posição inicial já começa em fim de jogo.' };
+
+    // Analysis 1: If the OPPONENT's king is already in check on the mover's turn, it is ILLEGAL!
+    const mover = chess.turn();
+    const opponent = mover === 'w' ? 'b' : 'w';
+    const opponentKingSq = opponent === 'w' ? whiteKingSq : blackKingSq;
+    if (chess.isAttacked(opponentKingSq as Parameters<Chess['isAttacked']>[0], mover)) {
+      return {
+        valid: false,
+        error: `Posição ilegal: o Rei ${opponent === 'w' ? 'branco' : 'preto'} já está em xeque na vez das ${mover === 'w' ? 'Brancas' : 'Pretas'} (seria capturado no 1º lance).`,
+        kingInCheckSquare: opponentKingSq,
+      };
     }
-    return { valid: true, normalizedFen: chess.fen() };
+
+    if (chess.isGameOver()) {
+      return { valid: false, error: 'Essa posição inicial já começa em fim de jogo (mate, afogamento ou material insuficiente).' };
+    }
+
+    // Analysis 2: If the side-to-move's King starts in check, allow it ONLY with a clear red warning!
+    const moverKingSq = mover === 'w' ? whiteKingSq : blackKingSq;
+    if (chess.inCheck()) {
+      return {
+        valid: true,
+        normalizedFen: chess.fen(),
+        warning: `ATENÇÃO: O Rei das ${mover === 'w' ? 'Brancas' : 'Pretas'} (quem começa jogando) já inicia em XEQUE!`,
+        kingInCheckSquare: moverKingSq,
+      };
+    }
+
+    return { valid: true, normalizedFen: chess.fen(), kingInCheckSquare: null };
   } catch {
     return { valid: false, error: 'Não foi possível carregar essa posição FEN.' };
   }

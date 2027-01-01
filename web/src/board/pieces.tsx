@@ -37,39 +37,45 @@ export const ChessPieceSvg: React.FC<PieceSvgProps> = React.memo(
 
     const isWhite = color === 'w';
 
-    // DRAMATIC APPLE LIQUID GLASS TRANSLUCENT B&W PIECES
+    // DRAMATIC APPLE LIQUID GLASS TRANSLUCENT B&W PIECES (UNMISTAKABLE HIGH-CONTRAST SHADOW & RIM!)
     if (style === 'glass') {
       const gradId = `ec-glass-${color}-${type}`;
       const rimId = `ec-rim-${color}-${type}`;
-      const stroke = isWhite ? 'rgba(255,255,255,0.96)' : 'rgba(255,255,255,0.68)';
-      const inner = isWhite ? 'rgba(255,255,255,0.92)' : 'rgba(255,255,255,0.45)';
+      // White glass gets a crisp deep obsidian outer contour + heavy shadow so it NEVER disappears on white glass squares!
+      // Black glass gets a sharp pure-white luminous specular contour so it pops dramatically on black glass squares!
+      const stroke = isWhite ? '#09090b' : 'rgba(255,255,255,0.95)';
+      const inner = isWhite ? '#18181b' : 'rgba(255,255,255,0.75)';
       return (
-        <svg viewBox="0 0 45 45" className={`${className ?? ''} piece-glass-svg`} aria-hidden="true">
+        <svg
+          viewBox="0 0 45 45"
+          className={`${className ?? ''} ${isWhite ? 'piece-glass-white' : 'piece-glass-black'}`}
+          aria-hidden="true"
+        >
           <defs>
-            <linearGradient id={gradId} x1="15%" y1="5%" x2="85%" y2="95%">
+            <linearGradient id={gradId} x1="12%" y1="4%" x2="88%" y2="96%">
               {isWhite ? (
                 <>
-                  <stop offset="0%" stopColor="#ffffff" stopOpacity="0.88" />
-                  <stop offset="45%" stopColor="#e4e4e7" stopOpacity="0.46" />
-                  <stop offset="100%" stopColor="#ffffff" stopOpacity="0.72" />
+                  <stop offset="0%" stopColor="#ffffff" stopOpacity="0.96" />
+                  <stop offset="48%" stopColor="#e4e4e7" stopOpacity="0.72" />
+                  <stop offset="100%" stopColor="#a1a1aa" stopOpacity="0.88" />
                 </>
               ) : (
                 <>
-                  <stop offset="0%" stopColor="#3f3f46" stopOpacity="0.78" />
-                  <stop offset="45%" stopColor="#09090b" stopOpacity="0.62" />
-                  <stop offset="100%" stopColor="#27272a" stopOpacity="0.85" />
+                  <stop offset="0%" stopColor="#3f3f46" stopOpacity="0.88" />
+                  <stop offset="45%" stopColor="#09090b" stopOpacity="0.78" />
+                  <stop offset="100%" stopColor="#18181b" stopOpacity="0.94" />
                 </>
               )}
             </linearGradient>
             <linearGradient id={rimId} x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#ffffff" stopOpacity={isWhite ? '0.95' : '0.65'} />
-              <stop offset="100%" stopColor="#ffffff" stopOpacity="0.05" />
+              <stop offset="0%" stopColor="#ffffff" stopOpacity={isWhite ? '0.95' : '0.85'} />
+              <stop offset="100%" stopColor="#ffffff" stopOpacity="0.08" />
             </linearGradient>
           </defs>
           <g
             fill={`url(#${gradId})`}
             stroke={stroke}
-            strokeWidth="1.75"
+            strokeWidth={isWhite ? '2.15' : '1.9'}
             strokeLinecap="round"
             strokeLinejoin="round"
           >
