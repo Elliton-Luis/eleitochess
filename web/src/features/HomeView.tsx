@@ -22,7 +22,7 @@ interface HomeViewProps {
   playerName: string;
   pieceStyle: PieceStyle;
   onSaveName: (name: string) => void;
-  onEnterRoom: (roomId: string, initialPassword?: string) => void;
+  onEnterRoom: (roomId: string, initialPassword?: string, justCreated?: boolean) => void;
   onStartOffline: (kind: OfflineKind, config: RoomConfig) => void;
   onOpenThemes: () => void;
   onOpenStats: () => void;
@@ -112,7 +112,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         throw new Error('Servidor indisponível no momento.');
       }
       const data = (await res.json()) as { roomId: string };
-      onEnterRoom(data.roomId, cleanPass || undefined);
+      onEnterRoom(data.roomId, cleanPass || undefined, true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao criar mesa.');
     } finally {

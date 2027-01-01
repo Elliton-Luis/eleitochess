@@ -40,6 +40,8 @@ interface ChessBoardProps {
   drawLockAll?: boolean;
   /** Visual test/simulation sandbox mode (distinct border/glow) */
   sandboxMode?: boolean;
+  /** Rotate top player's pieces 180deg for face-to-face play on one phone */
+  flipTopPieces?: boolean;
   lastMove?: { from: string; to: string } | null;
   pieceStyle: PieceStyle;
   showCoords?: boolean;
@@ -74,6 +76,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   drawMode = false,
   drawLockAll = false,
   sandboxMode = false,
+  flipTopPieces = false,
   lastMove,
   pieceStyle,
   showCoords = true,
@@ -406,11 +409,14 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
         premoveTargets={premoveTargets}
       />
 
-      {/* GPU-accelerated translate3d Pieces Layer (always upright 0°) */}
+      {/* GPU-accelerated translate3d Pieces Layer (rotates top pieces 180° when tabletop mode is active) */}
       <div className="board-layer pointer-events-none">
         {pieces.map((p) => {
           const pos = squareToGridPos(p.square, orientation);
           const isBeingDragged = dragging?.from === p.square && dragging.moved;
+          const topColor: Color | null =
+            orientation === 'side' ? null : orientation === 'black' ? 'w' : 'b';
+          const isUpsideDown = Boolean(flipTopPieces && topColor && p.color === topColor);
           return (
             <div
               key={`${p.square}-${p.color}-${p.type}`}
@@ -419,12 +425,14 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                 transform: `translate3d(${pos.col * 100}%, ${pos.row * 100}%, 0)`,
               }}
             >
-              <ChessPieceSvg
-                type={p.type}
-                color={p.color}
-                style={pieceStyle}
-                className="piece-svg"
-              />
+              <div className={`piece-rot-inner ${isUpsideDown ? 'is-upside-down' : ''}`}>
+                <ChessPieceSvg
+                  type={p.type}
+                  color={p.color}
+                  style={pieceStyle}
+                  className="piece-svg"
+                />
+              </div>
             </div>
           );
         })}
@@ -435,12 +443,22 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
           className="dragging-piece-ghost"
           style={{ transform: `translate3d(${dragging.x}px, ${dragging.y}px, 0) translate(-50%, -50%)` }}
         >
-          <ChessPieceSvg
-            type={dragging.piece.type}
-            color={dragging.piece.color}
-            style={pieceStyle}
-            className="piece-svg"
-          />
+          <div
+            className={`piece-rot-inner ${
+              flipTopPieces &&
+              orientation !== 'side' &&
+              dragging.piece.color === (orientation === 'black' ? 'w' : 'b')
+                ? 'is-upside-down'
+                : ''
+            }`}
+          >
+            <ChessPieceSvg
+              type={dragging.piece.type}
+              color={dragging.piece.color}
+              style={pieceStyle}
+              className="piece-svg"
+            />
+          </div>
         </div>
       )}
 

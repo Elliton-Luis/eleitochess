@@ -24,6 +24,7 @@ function parseRoomIdFromLocation(): string | null {
 
 export const App: React.FC = () => {
   const [roomId, setRoomId] = useState<string | null>(() => parseRoomIdFromLocation());
+  const [autoOpenInvite, setAutoOpenInvite] = useState(false);
   const [offlineSession, setOfflineSession] = useState<{
     kind: OfflineKind;
     config: RoomConfig;
@@ -62,7 +63,7 @@ export const App: React.FC = () => {
     setPlayerName(clean);
   };
 
-  const navigateToRoom = (id: string, initialPassword?: string) => {
+  const navigateToRoom = (id: string, initialPassword?: string, justCreated = false) => {
     const clean = normalizeRoomCode(id);
     if (!isValidRoomCode(clean)) return;
     if (initialPassword) {
@@ -73,6 +74,7 @@ export const App: React.FC = () => {
       }
     }
     setOfflineSession(null);
+    setAutoOpenInvite(justCreated);
     window.history.pushState({}, '', `/m/${clean}`);
     setRoomId(clean);
   };
@@ -80,6 +82,7 @@ export const App: React.FC = () => {
   const navigateHome = () => {
     window.history.pushState({}, '', '/');
     setRoomId(null);
+    setAutoOpenInvite(false);
     setOfflineSession(null);
   };
 
@@ -120,6 +123,8 @@ export const App: React.FC = () => {
           roomId={roomId}
           playerName={playerName || 'Jogador'}
           theme={theme}
+          autoOpenInvite={autoOpenInvite}
+          onConsumeAutoInvite={() => setAutoOpenInvite(false)}
           onGoHome={navigateHome}
           onOpenThemes={() => setShowThemeModal(true)}
           onOpenStats={() => setShowStatsModal(true)}

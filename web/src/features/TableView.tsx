@@ -65,6 +65,8 @@ interface TableViewProps {
   roomId: string;
   playerName: string;
   theme: EleitoTheme;
+  autoOpenInvite?: boolean;
+  onConsumeAutoInvite?: () => void;
   onGoHome: () => void;
   onOpenThemes: () => void;
   onOpenStats: () => void;
@@ -96,6 +98,8 @@ export const TableView: React.FC<TableViewProps> = ({
   roomId,
   playerName,
   theme,
+  autoOpenInvite = false,
+  onConsumeAutoInvite,
   onGoHome,
   onOpenThemes,
   onOpenStats,
@@ -120,7 +124,14 @@ export const TableView: React.FC<TableViewProps> = ({
   const [desktopTab, setDesktopTab] = useState<LayerTab>('match');
   const [mobileSheet, setMobileSheet] = useState<LayerTab | null>(null);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
-  const [showInviteModal, setShowInviteModal] = useState(false);
+  const [showInviteModal, setShowInviteModal] = useState<boolean>(() => Boolean(autoOpenInvite));
+
+  useEffect(() => {
+    if (autoOpenInvite) {
+      setShowInviteModal(true);
+      onConsumeAutoInvite?.();
+    }
+  }, [autoOpenInvite, onConsumeAutoInvite]);
 
   const [annotations, setAnnotations] = useState<AnnotationsState>(() => createEmptyAnnotations());
   const [annotationColor, setAnnotationColor] = useState<AnnotationColor>('red');
@@ -927,6 +938,16 @@ export const TableView: React.FC<TableViewProps> = ({
                 )}
               </div>
             )}
+
+            {(!roomState.seats.w || !roomState.seats.b) && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setShowInviteModal(true)}
+              >
+                📲 Mostrar QR Code & Código #{displayCode}
+              </button>
+            )}
           </>
         )}
 
@@ -1243,9 +1264,9 @@ export const TableView: React.FC<TableViewProps> = ({
             type="button"
             className="btn btn-secondary btn-xs"
             onClick={() => setShowInviteModal(true)}
-            title="QR Code e Link de Convite"
+            title="QR Code, Código e Link de Convite"
           >
-            📲 <span className="hide-xs">Convidar</span>
+            📲 <span>QR Code</span>
           </button>
           <button
             type="button"

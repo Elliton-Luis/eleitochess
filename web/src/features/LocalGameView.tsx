@@ -101,7 +101,8 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
   const [showBotCoach, setShowBotCoach] = useState(true);
   const [botThinking, setBotThinking] = useState(false);
   const [lastBotExplanation, setLastBotExplanation] = useState<string | null>(null);
-  const [autoFlipSolo, setAutoFlipSolo] = useState(true);
+  const [autoFlipSolo, setAutoFlipSolo] = useState(false);
+  const [faceToFacePieces, setFaceToFacePieces] = useState(false);
 
   // Match state
   const [fen, setFen] = useState<string>(config.startFen);
@@ -638,6 +639,11 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
                 drawMode={drawMode}
                 drawLockAll={drawLockAll}
                 sandboxMode={sandbox.isActive}
+                flipTopPieces={
+                  kind === 'pass-and-play' &&
+                  orientation !== 'side' &&
+                  (autoFlipSolo || faceToFacePieces)
+                }
                 lastMove={activeLastMove}
                 pieceStyle={theme.pieceStyle}
                 showCoords={theme.showCoords}
@@ -802,7 +808,16 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
                   checked={autoFlipSolo}
                   onChange={(e) => setAutoFlipSolo(e.target.checked)}
                 />
-                <span>🔄 Virar tabuleiro automaticamente a cada lance</span>
+                <span>🔄 Rodar tela a cada lance (peças do rival de cabeça p/ baixo)</span>
+              </label>
+              <label className="checkbox-card">
+                <input
+                  type="checkbox"
+                  checked={autoFlipSolo || faceToFacePieces}
+                  disabled={autoFlipSolo}
+                  onChange={(e) => setFaceToFacePieces(e.target.checked)}
+                />
+                <span>🙃 Peças do adversário 180° (mesa cara a cara sem girar tela)</span>
               </label>
               <button
                 type="button"
