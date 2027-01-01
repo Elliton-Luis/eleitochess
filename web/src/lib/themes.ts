@@ -1,10 +1,23 @@
-export type PieceStyle = 'classic' | 'neo' | 'royal' | 'minimal' | 'pixel';
+export type PieceStyle =
+  | 'staunty'
+  | 'maestro'
+  | 'fantasy'
+  | 'governor'
+  | 'california'
+  | 'cburnett'
+  | 'pixel'
+  | 'royal'
+  | 'minimal';
+
+export type BoardTexture = 'matte' | 'wood' | 'stone' | 'medieval';
 export type BoardRadius = 'sharp' | 'rounded' | 'pill';
 export type AnimSpeed = 'instant' | 'fast' | 'smooth';
 
 export interface EleitoTheme {
   id: string;
   name: string;
+  category: 'featured' | 'elaborate' | 'colorblind';
+  badge?: string;
   pageBg: string;
   cardBg: string;
   cardBorder: string;
@@ -19,13 +32,14 @@ export interface EleitoTheme {
   arrowBlue: string;
   arrowGreen: string;
   pieceStyle: PieceStyle;
+  boardTexture: BoardTexture;
   showCoords: boolean;
   showLegalGuides: boolean;
   boardRadius: BoardRadius;
   animSpeed: AnimSpeed;
 }
 
-const DEFAULT_EXTRAS = {
+const BASE_DEFAULTS = {
   arrowRed: '#ef4444',
   arrowBlue: '#3b82f6',
   arrowGreen: '#22c55e',
@@ -36,17 +50,23 @@ const DEFAULT_EXTRAS = {
 };
 
 export const PIECE_SKINS: ReadonlyArray<{ id: PieceStyle; name: string; tag: string }> = [
-  { id: 'classic', name: 'Staunton', tag: 'Clássico' },
-  { id: 'neo', name: 'Neo Bold', tag: 'Moderno' },
+  { id: 'staunty', name: 'Staunty 3D', tag: '3D Profundo' },
+  { id: 'maestro', name: 'Maestro 3D', tag: 'Esculpido' },
+  { id: 'fantasy', name: 'Medieval', tag: 'Reino' },
+  { id: 'governor', name: 'Madeira', tag: 'Clássico' },
+  { id: 'california', name: 'Torneio Pro', tag: 'Limpo' },
+  { id: 'cburnett', name: 'Oficial', tag: 'Padrão' },
   { id: 'royal', name: 'Royal Ouro', tag: 'Clash' },
-  { id: 'minimal', name: 'Minimal', tag: 'Clean' },
   { id: 'pixel', name: 'Pixel 8-bit', tag: 'Retrô' },
+  { id: 'minimal', name: 'Minimal', tag: 'Geométrico' },
 ];
 
 export const PRESET_THEMES: readonly EleitoTheme[] = [
+  // Featured (shown right away)
   {
     id: 'tournament-green',
     name: 'Torneio Verde',
+    category: 'featured',
     pageBg: '#141513',
     cardBg: '#20221e',
     cardBorder: '#343830',
@@ -57,44 +77,72 @@ export const PRESET_THEMES: readonly EleitoTheme[] = [
     boardDark: '#769656',
     lastMove: '#f6f669',
     premove: '#ef4444',
-    pieceStyle: 'neo',
-    ...DEFAULT_EXTRAS,
+    pieceStyle: 'staunty',
+    boardTexture: 'matte',
+    ...BASE_DEFAULTS,
   },
   {
-    id: 'classic-wood',
-    name: 'Madeira Clássica',
-    pageBg: '#19130e',
-    cardBg: '#281e17',
-    cardBorder: '#443226',
-    accent: '#e5a443',
-    text: '#faf3e8',
-    mutedText: '#bba894',
-    boardLight: '#f0d9b5',
-    boardDark: '#b58863',
+    id: 'noble-walnut',
+    name: 'Madeira Nobre',
+    category: 'featured',
+    badge: '🪵 Madeira',
+    pageBg: '#17100b',
+    cardBg: '#261b13',
+    cardBorder: '#473223',
+    accent: '#e6a74c',
+    text: '#fbf3e8',
+    mutedText: '#c3ad97',
+    boardLight: '#edd4b0',
+    boardDark: '#9e6b43',
     lastMove: '#f5d547',
-    premove: '#e76f51',
-    pieceStyle: 'classic',
-    ...DEFAULT_EXTRAS,
+    premove: '#dc2626',
+    pieceStyle: 'governor',
+    boardTexture: 'wood',
+    ...BASE_DEFAULTS,
   },
   {
-    id: 'midnight-neon',
-    name: 'Meia-Noite Neon',
-    pageBg: '#090f1d',
-    cardBg: '#111b31',
-    cardBorder: '#243558',
-    accent: '#38bdf8',
-    text: '#f1f5f9',
+    id: 'royal-marble',
+    name: 'Pedra & Mármore',
+    category: 'featured',
+    badge: '🪨 Pedra',
+    pageBg: '#101318',
+    cardBg: '#1b2029',
+    cardBorder: '#323a4a',
+    accent: '#93c5fd',
+    text: '#f8fafc',
     mutedText: '#94a3b8',
-    boardLight: '#cbd5e1',
-    boardDark: '#475569',
-    lastMove: '#38bdf8',
+    boardLight: '#e5e7eb',
+    boardDark: '#64748b',
+    lastMove: '#60a5fa',
     premove: '#f43f5e',
-    pieceStyle: 'minimal',
-    ...DEFAULT_EXTRAS,
+    pieceStyle: 'maestro',
+    boardTexture: 'stone',
+    ...BASE_DEFAULTS,
+  },
+  {
+    id: 'medieval-castle',
+    name: 'Castelo Medieval',
+    category: 'featured',
+    badge: '🏰 Medieval',
+    pageBg: '#161210',
+    cardBg: '#241e1a',
+    cardBorder: '#44372d',
+    accent: '#d97706',
+    text: '#f7efe3',
+    mutedText: '#b8a594',
+    boardLight: '#dfd1b6',
+    boardDark: '#6e5c4f',
+    lastMove: '#f59e0b',
+    premove: '#b91c1c',
+    pieceStyle: 'fantasy',
+    boardTexture: 'medieval',
+    ...BASE_DEFAULTS,
   },
   {
     id: 'retro-clash',
     name: 'Arena Clash',
+    category: 'featured',
+    badge: '👑 Clash',
     pageBg: '#0f1630',
     cardBg: '#19244d',
     cardBorder: '#314483',
@@ -106,14 +154,17 @@ export const PRESET_THEMES: readonly EleitoTheme[] = [
     lastMove: '#fde047',
     premove: '#fb923c',
     pieceStyle: 'royal',
-    ...DEFAULT_EXTRAS,
+    boardTexture: 'matte',
+    ...BASE_DEFAULTS,
   },
   {
     id: 'obsidian-gold',
     name: 'Obsidiana Ouro',
-    pageBg: '#0b0b0d',
-    cardBg: '#16161a',
-    cardBorder: '#2d2a24',
+    category: 'featured',
+    badge: '✨ Luxo',
+    pageBg: '#0a0a0c',
+    cardBg: '#151519',
+    cardBorder: '#2e2920',
     accent: '#f59e0b',
     text: '#fafaf9',
     mutedText: '#a1a1aa',
@@ -121,44 +172,131 @@ export const PRESET_THEMES: readonly EleitoTheme[] = [
     boardDark: '#524b42',
     lastMove: '#fbbf24',
     premove: '#ef4444',
-    pieceStyle: 'royal',
-    ...DEFAULT_EXTRAS,
+    pieceStyle: 'staunty',
+    boardTexture: 'stone',
+    ...BASE_DEFAULTS,
   },
+
+  // Colorblind-safe & Accessibility themes (under "Mais Temas")
   {
-    id: 'warm-coffee',
-    name: 'Café Quente',
-    pageBg: '#17110f',
-    cardBg: '#251c19',
-    cardBorder: '#3e2f29',
-    accent: '#d97706',
-    text: '#f8efe9',
-    mutedText: '#b59f95',
-    boardLight: '#e9d8c8',
-    boardDark: '#8c6249',
-    lastMove: '#fbbf24',
-    premove: '#dc2626',
-    pieceStyle: 'classic',
-    ...DEFAULT_EXTRAS,
-  },
-  {
-    id: 'minimal-ice',
-    name: 'Gelo Minimal',
-    pageBg: '#0d1526',
-    cardBg: '#1a253b',
-    cardBorder: '#30415e',
-    accent: '#60a5fa',
+    id: 'cb-deutan',
+    name: 'Daltônico (Azul/Âmbar)',
+    category: 'colorblind',
+    badge: '👁️ Deutan/Protan',
+    pageBg: '#0e1420',
+    cardBg: '#182234',
+    cardBorder: '#2e405e',
+    accent: '#f59e0b',
     text: '#f8fafc',
+    mutedText: '#cbd5e1',
+    boardLight: '#f1f5f9',
+    boardDark: '#3b6ea5',
+    lastMove: '#f59e0b',
+    premove: '#d946ef',
+    arrowRed: '#e66101',
+    arrowBlue: '#0072b2',
+    arrowGreen: '#cc79a7',
+    pieceStyle: 'california',
+    boardTexture: 'matte',
+    showCoords: true,
+    showLegalGuides: true,
+    boardRadius: 'rounded',
+    animSpeed: 'fast',
+  },
+  {
+    id: 'cb-tritan',
+    name: 'Daltônico (Tritanopia)',
+    category: 'colorblind',
+    badge: '👁️ Tritan',
+    pageBg: '#111618',
+    cardBg: '#1c2428',
+    cardBorder: '#324249',
+    accent: '#f43f5e',
+    text: '#f8fafc',
+    mutedText: '#cbd5e1',
+    boardLight: '#fef3c7',
+    boardDark: '#0f766e',
+    lastMove: '#fb7185',
+    premove: '#38bdf8',
+    arrowRed: '#e11d48',
+    arrowBlue: '#0284c7',
+    arrowGreen: '#14b8a6',
+    pieceStyle: 'cburnett',
+    boardTexture: 'matte',
+    showCoords: true,
+    showLegalGuides: true,
+    boardRadius: 'rounded',
+    animSpeed: 'fast',
+  },
+  {
+    id: 'cb-high-contrast',
+    name: 'Alto Contraste',
+    category: 'colorblind',
+    badge: '👁️ Acessível',
+    pageBg: '#000000',
+    cardBg: '#121212',
+    cardBorder: '#525252',
+    accent: '#facc15',
+    text: '#ffffff',
+    mutedText: '#d4d4d4',
+    boardLight: '#ffffff',
+    boardDark: '#52525b',
+    lastMove: '#facc15',
+    premove: '#38bdf8',
+    arrowRed: '#facc15',
+    arrowBlue: '#38bdf8',
+    arrowGreen: '#f472b6',
+    pieceStyle: 'california',
+    boardTexture: 'matte',
+    showCoords: true,
+    showLegalGuides: true,
+    boardRadius: 'sharp',
+    animSpeed: 'fast',
+  },
+
+  // More elaborate themes
+  {
+    id: 'emerald-stone',
+    name: 'Jade & Granito',
+    category: 'elaborate',
+    badge: '🪨 Pedra',
+    pageBg: '#0b1714',
+    cardBg: '#132621',
+    cardBorder: '#24473e',
+    accent: '#34d399',
+    text: '#ecfdf5',
+    mutedText: '#9cc7b8',
+    boardLight: '#e2f1ea',
+    boardDark: '#2f6f5e',
+    lastMove: '#fbbf24',
+    premove: '#f43f5e',
+    pieceStyle: 'maestro',
+    boardTexture: 'stone',
+    ...BASE_DEFAULTS,
+  },
+  {
+    id: 'midnight-neon',
+    name: 'Meia-Noite Neon',
+    category: 'elaborate',
+    pageBg: '#090f1d',
+    cardBg: '#111b31',
+    cardBorder: '#243558',
+    accent: '#38bdf8',
+    text: '#f1f5f9',
     mutedText: '#94a3b8',
-    boardLight: '#e2e8f0',
-    boardDark: '#64748b',
-    lastMove: '#93c5fd',
-    premove: '#fb7185',
+    boardLight: '#cbd5e1',
+    boardDark: '#475569',
+    lastMove: '#38bdf8',
+    premove: '#f43f5e',
     pieceStyle: 'minimal',
-    ...DEFAULT_EXTRAS,
+    boardTexture: 'matte',
+    ...BASE_DEFAULTS,
   },
   {
     id: 'sakura-zen',
     name: 'Cerejeira Zen',
+    category: 'elaborate',
+    badge: '🪵 Madeira',
     pageBg: '#191019',
     cardBg: '#281928',
     cardBorder: '#442b44',
@@ -170,24 +308,34 @@ export const PRESET_THEMES: readonly EleitoTheme[] = [
     lastMove: '#f9a8d4',
     premove: '#fb7185',
     pieceStyle: 'pixel',
-    ...DEFAULT_EXTRAS,
+    boardTexture: 'wood',
+    ...BASE_DEFAULTS,
   },
 ];
 
-const THEME_KEY = 'eleitochess_theme_v2';
-const VALID_STYLES: PieceStyle[] = ['classic', 'neo', 'royal', 'minimal', 'pixel'];
+const THEME_KEY = 'eleitochess_theme_v3';
+const VALID_STYLES = new Set<string>(PIECE_SKINS.map((s) => s.id));
 
 export function loadSavedTheme(): EleitoTheme {
   try {
-    const raw = localStorage.getItem(THEME_KEY) || localStorage.getItem('eleitochess_theme_v1');
+    const raw =
+      localStorage.getItem(THEME_KEY) ||
+      localStorage.getItem('eleitochess_theme_v2') ||
+      localStorage.getItem('eleitochess_theme_v1');
     if (!raw) return PRESET_THEMES[0];
     const parsed = JSON.parse(raw) as Partial<EleitoTheme>;
     return {
       ...PRESET_THEMES[0],
       ...parsed,
-      pieceStyle: VALID_STYLES.includes(parsed.pieceStyle as PieceStyle)
+      pieceStyle: VALID_STYLES.has(String(parsed.pieceStyle))
         ? (parsed.pieceStyle as PieceStyle)
-        : 'neo',
+        : 'staunty',
+      boardTexture:
+        parsed.boardTexture === 'wood' ||
+        parsed.boardTexture === 'stone' ||
+        parsed.boardTexture === 'medieval'
+          ? parsed.boardTexture
+          : 'matte',
     };
   } catch {
     return PRESET_THEMES[0];
@@ -213,6 +361,8 @@ export function applyThemeToDom(theme: EleitoTheme): void {
   root.setProperty('--arrow-red', theme.arrowRed || '#ef4444');
   root.setProperty('--arrow-blue', theme.arrowBlue || '#3b82f6');
   root.setProperty('--arrow-green', theme.arrowGreen || '#22c55e');
+
+  document.documentElement.dataset.boardTexture = theme.boardTexture || 'matte';
 
   const radius =
     theme.boardRadius === 'sharp' ? '2px' : theme.boardRadius === 'pill' ? '20px' : '12px';

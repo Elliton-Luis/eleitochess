@@ -1,5 +1,11 @@
 import { getTurnFromFen, tryApplyMove } from './chessEngine.js';
-import { CLASSIC_FEN, getModePreset, validateCustomFen } from './modes.js';
+import {
+  CLASSIC_FEN,
+  generateChess960Fen,
+  getModePreset,
+  KOTH_CENTER_SQUARES,
+  validateCustomFen,
+} from './modes.js';
 import { timingSafeEqualStr } from './roomCode.js';
 import {
   computeRemainingMs,
@@ -47,6 +53,7 @@ export function createRoomState(
     moves: [],
     clock: createInitialClock(DEFAULT_TIME_CONTROL),
     drawOfferBy: null,
+    takebackOfferBy: null,
     rematchVotes: { w: false, b: false },
     bets: {},
     lastSettlements: [],
@@ -104,6 +111,7 @@ export function toPublicRoomState(state: RoomState, nowMs: number): PublicRoomSt
     moves: state.moves,
     clock: state.clock,
     drawOfferBy: state.drawOfferBy,
+    takebackOfferBy: state.takebackOfferBy,
     rematchVotes: state.rematchVotes,
     bets: Object.values(state.bets),
     lastSettlements: state.lastSettlements,
@@ -253,6 +261,9 @@ export function updateRoomConfig(
       }
       state.config.modeId = 'custom';
       state.config.startFen = check.normalizedFen;
+    } else if (patch.modeId === 'chess960') {
+      state.config.modeId = 'chess960';
+      state.config.startFen = generateChess960Fen();
     } else {
       const preset = getModePreset(patch.modeId);
       state.config.modeId = preset.id;
@@ -302,16 +313,22 @@ function resetToLobby(state: RoomState): void {
   state.moves = [];
   state.clock = createInitialClock(state.config.timeControl);
   state.drawOfferBy = null;
+  state.takebackOfferBy = null;
   state.rematchVotes = { w: false, b: false };
   state.result = null;
 }
 
 function startMatch(state: RoomState, nowMs: number): void {
+  if (state.config.modeId === 'chess960' && state.moves.length > 0) {
+    // Fresh randomized layout on rematch in Chess960!
+    state.config.startFen = generateChess960Fen();
+  }
   state.status = 'playing';
   state.fen = state.config.startFen;
   state.turn = getTurnFromFen(state.config.startFen);
   state.moves = [];
   state.drawOfferBy = null;
+  state.takebackOfferBy = null;
   state.rematchVotes = { w: false, b: false };
   state.result = null;
   state.lastSettlements = [];
@@ -377,6 +394,7 @@ function finishMatch(
   state.clock.running = false;
   state.clock.turnStartedAt = null;
   state.drawOfferBy = null;
+  state.takebackOfferBy = null;
   if (state.seats.w) state.seats.w.ready = false;
   if (state.seats.b) state.seats.b.ready = false;
   state.result = { winner, reason, finishedAt: nowMs };
@@ -447,6 +465,7 @@ export function applyPlayerMove(
   state.fen = applied.fenAfter;
   state.turn = getTurnFromFen(applied.fenAfter);
   state.drawOfferBy = null;
+  state.takebackOfferBy = null;
 
   const moveRecord: MoveRecord = {
     ply: state.moves.length + 1,
@@ -462,12 +481,79 @@ export function applyPlayerMove(
   };
   state.moves.push(moveRecord);
 
+  // King of the Hill win condition: moving King onto center d4/e4/d5/e5 wins!
+  if (
+    state.config.modeId === 'king-of-the-hill' &&
+    applied.piece === 'k' &&
+    KOTH_CENTER_SQUARES.has(applied.to)
+  ) {
+    finishMatch(state, applied.color, 'king-of-the-hill', nowMs);
+    return { ok: true, finished: true, move: moveRecord };
+  }
+
   if (applied.gameEnd) {
     finishMatch(state, applied.gameEnd.winner, applied.gameEnd.reason, nowMs);
     return { ok: true, finished: true, move: moveRecord };
   }
 
+  // Real Threefold Repetition check across full move history (board + turn + castling + ep)
+  if (isThreefoldInHistory(state.config.startFen, state.moves)) {
+    finishMatch(state, 'draw', 'threefold', nowMs);
+    return { ok: true, finished: true, move: moveRecord };
+  }
+
   return { ok: true, finished: false, move: moveRecord };
+}
+
+function positionKey(fen: string): string {
+  return fen.split(' ').slice(0, 4).join(' ');
+}
+
+function isThreefoldInHistory(startFen: string, moves: MoveRecord[]): boolean {
+  if (moves.length < 4) return false;
+  const latestKey = positionKey(moves[moves.length - 1].fenAfter);
+  let count = positionKey(startFen) === latestKey ? 1 : 0;
+  for (const m of moves) {
+    if (positionKey(m.fenAfter) === latestKey) count++;
+    if (count >= 3) return true;
+  }
+  return false;
+}
+
+export function offerOrAcceptTakeback(
+  state: RoomState,
+  clientId: string,
+  nowMs: number
+): { ok: boolean; accepted: boolean; error?: string } {
+  if (state.status !== 'playing') {
+    return { ok: false, accepted: false, error: 'Nenhuma partida em andamento.' };
+  }
+  const seatColor = getClientSeat(state, clientId);
+  if (!seatColor) {
+    return { ok: false, accepted: false, error: 'Apenas jogadores podem pedir volta de lance.' };
+  }
+  if (state.moves.length === 0) {
+    return { ok: false, accepted: false, error: 'Ainda não há nenhum lance para voltar.' };
+  }
+
+  if (state.takebackOfferBy && state.takebackOfferBy !== seatColor) {
+    state.moves.pop();
+    const prevFen =
+      state.moves.length > 0
+        ? state.moves[state.moves.length - 1].fenAfter
+        : state.config.startFen;
+    state.fen = prevFen;
+    state.turn = getTurnFromFen(prevFen);
+    state.takebackOfferBy = null;
+    state.drawOfferBy = null;
+    if (!state.config.timeControl.unlimited && state.clock.running) {
+      state.clock.turnStartedAt = nowMs;
+    }
+    return { ok: true, accepted: true };
+  }
+
+  state.takebackOfferBy = seatColor;
+  return { ok: true, accepted: false };
 }
 
 export function resignMatch(

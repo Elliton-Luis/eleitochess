@@ -9,8 +9,8 @@ export const MIN_INCREMENT_MS = 0;
 export const MAX_INCREMENT_MS = 180_000; // 3 minutos por lance (30s+30s é 100% permitido!)
 
 export const DEFAULT_TIME_CONTROL: TimeControlConfig = {
-  initialMs: 5 * 60_000,
-  incrementMs: 2_000,
+  initialMs: 10 * 60_000,
+  incrementMs: 0,
   unlimited: false,
 };
 

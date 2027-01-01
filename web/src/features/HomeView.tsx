@@ -1,54 +1,80 @@
 import React, { useState } from 'react';
 import {
+  CLASSIC_FEN,
+  DEFAULT_TIME_CONTROL,
   formatRoomCodeDisplay,
-  GAME_MODES,
+  formatTimeControlLabel,
+  getModePreset,
   isValidRoomCode,
   normalizeRoomCode,
-  TIME_PRESETS,
   type GameModeId,
+  type RoomConfig,
   type TimeControlConfig,
 } from '@eleitochess/shared';
 import { EleitoLogo } from '../components/Logo.tsx';
 import { getApiBaseUrl } from '../lib/config.ts';
 import { loadMatchHistory } from '../lib/matchHistory.ts';
+import type { PieceStyle } from '../lib/themes.ts';
+import { TimeConfigModal } from './TimeConfigModal.tsx';
 
 interface HomeViewProps {
   playerName: string;
+  pieceStyle: PieceStyle;
   onSaveName: (name: string) => void;
   onEnterRoom: (roomId: string, initialPassword?: string) => void;
   onOpenThemes: () => void;
   onOpenStats: () => void;
   onOpenHistory: (matchId?: string) => void;
+  onOpenHelp: () => void;
 }
 
-const HOME_TIME_OPTIONS: Array<{ label: string; tc: TimeControlConfig }> = [
-  { label: '1 + 0', tc: TIME_PRESETS.find((p) => p.id === '1+0')!.config },
-  { label: '5 + 2', tc: TIME_PRESETS.find((p) => p.id === '5+2')!.config },
-  { label: '10 + 5', tc: TIME_PRESETS.find((p) => p.id === '10+5')!.config },
-  { label: '30s + 30s', tc: { initialMs: 30_000, incrementMs: 30_000, unlimited: false } },
-  { label: 'Sem relógio', tc: { initialMs: 0, incrementMs: 0, unlimited: true } },
+const SPEED_BUTTONS: Array<{ label: string; tag: string; ms: number }> = [
+  { label: '1 min', tag: 'Bullet', ms: 60_000 },
+  { label: '5 min', tag: 'Blitz', ms: 300_000 },
+  { label: '10 min', tag: 'Rapid', ms: 600_000 },
 ];
+
+const INC_OPTIONS = [2, 5, 10, 30];
 
 export const HomeView: React.FC<HomeViewProps> = ({
   playerName,
+  pieceStyle,
   onSaveName,
   onEnterRoom,
   onOpenThemes,
   onOpenStats,
   onOpenHistory,
+  onOpenHelp,
 }) => {
   const [name, setName] = useState(playerName);
   const [roomName, setRoomName] = useState('');
   const [roomPassword, setRoomPassword] = useState('');
-  const [selectedTimeIdx, setSelectedTimeIdx] = useState(1);
-  const [selectedMode, setSelectedMode] = useState<GameModeId>('classic');
-  const [showAdvanced, setShowAdvanced] = useState(false);
+
+  // Default: 10 minutes with NO increment (10 + 0)
+  const [timeControl, setTimeControl] = useState<TimeControlConfig>({ ...DEFAULT_TIME_CONTROL });
+  const [useIncrement, setUseIncrement] = useState(false);
+  const [incSec, setIncSec] = useState(2);
+
+  // Dedicated Modes & Rules modal state
+  const [modeId, setModeId] = useState<GameModeId>('classic');
+  const [customFen, setCustomFen] = useState<string>(CLASSIC_FEN);
+  const [showModesModal, setShowModesModal] = useState(false);
+  const [modalInitialTab, setModalInitialTab] = useState<'mode' | 'time'>('mode');
+
   const [joinInput, setJoinInput] = useState('');
   const [joinError, setJoinError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const recentMatches = loadMatchHistory().slice(0, 3);
+
+  const effectiveTimeControl: TimeControlConfig = timeControl.unlimited
+    ? { initialMs: 0, incrementMs: 0, unlimited: true }
+    : {
+        initialMs: timeControl.initialMs,
+        incrementMs: useIncrement ? incSec * 1000 : 0,
+        unlimited: false,
+      };
 
   const ensureName = () => {
     const clean = name.trim() || 'Jogador';
@@ -69,8 +95,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
         body: JSON.stringify({
           roomName: roomName.trim() || 'Mesa dos Amigos',
           password: cleanPass || undefined,
-          timeControl: HOME_TIME_OPTIONS[selectedTimeIdx].tc,
-          modeId: selectedMode,
+          timeControl: effectiveTimeControl,
+          modeId,
+          customFen: modeId === 'custom' ? customFen : undefined,
         }),
       });
       if (!res.ok) {
@@ -97,8 +124,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
     onEnterRoom(code);
   };
 
-  const activeModeLabel = GAME_MODES.find((m) => m.id === selectedMode)?.shortLabel ?? 'Clássico';
-  const activeTimeLabel = HOME_TIME_OPTIONS[selectedTimeIdx].label;
+  const modeName = modeId === 'custom' ? 'Personalizado (Editor)' : getModePreset(modeId).name;
+
+  const modalConfig: RoomConfig = {
+    timeControl: effectiveTimeControl,
+    modeId,
+    startFen: modeId === 'custom' ? customFen : getModePreset(modeId).fen,
+  };
 
   return (
     <div className="home-shell">
@@ -109,7 +141,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             type="button"
             className="btn btn-ghost btn-xs"
             onClick={() => onOpenHistory()}
-            title="Histórico de partidas"
+            title="Histórico & Stockfish"
           >
             📜 <span className="hide-xs">Histórico</span>
           </button>
@@ -129,26 +161,32 @@ export const HomeView: React.FC<HomeViewProps> = ({
           >
             🏆 <span className="hide-xs">Placar</span>
           </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs"
+            onClick={onOpenHelp}
+            title="Ajuda rápida"
+          >
+            ❓ <span className="hide-xs">Ajuda</span>
+          </button>
         </div>
       </header>
 
-      {/* Clean Centered Waterfall Flow */}
       <main className="home-waterfall">
         <div className="home-intro text-center">
           <h1 className="hero-title-clean">Xadrez entre amigos, sem enrolação.</h1>
           <p className="muted-text text-sm" style={{ margin: 0 }}>
-            Crie uma mesa com código de 5 caracteres ou entre na arquibancada de um amigo.
+            Crie uma mesa com código de 5 caracteres ou entre direto na arquibancada.
           </p>
         </div>
 
-        {/* Layer 1: Primary Card (Name + Create + Quick Join) */}
         <section className="panel-card stack-md home-main-card">
           <form onSubmit={handleCreateRoom} className="stack-sm">
             <label className="field">
               <span>Seu apelido</span>
               <input
                 type="text"
-                className="text-input text-input-lg"
+                className="text-input"
                 maxLength={24}
                 placeholder="Como seus amigos te chamam?"
                 value={name}
@@ -157,82 +195,113 @@ export const HomeView: React.FC<HomeViewProps> = ({
               />
             </label>
 
-            {/* Layer 2 (Waterfall disclosure): Advanced Room Options collapsed by default */}
+            {/* Visible directly outside settings: Room Name + Optional Password */}
+            <div className="two-col">
+              <label className="field">
+                <span>Nome da mesa</span>
+                <input
+                  type="text"
+                  className="text-input"
+                  maxLength={40}
+                  placeholder="Mesa dos Amigos"
+                  value={roomName}
+                  onChange={(e) => setRoomName(e.target.value)}
+                />
+              </label>
+
+              <label className="field">
+                <span>🔒 Senha (opcional)</span>
+                <input
+                  type="password"
+                  className="text-input"
+                  maxLength={64}
+                  autoComplete="new-password"
+                  placeholder="Sem senha"
+                  value={roomPassword}
+                  onChange={(e) => setRoomPassword(e.target.value)}
+                />
+              </label>
+            </div>
+
+            {/* Clean 3 Speed Presets: 1 min Bullet, 5 min Blitz, 10 min Rapid (default) */}
+            <div className="stack-xs">
+              <div className="panel-header">
+                <span className="field-label">⏱️ Tempo ({formatTimeControlLabel(effectiveTimeControl)})</span>
+                <button
+                  type="button"
+                  className="btn-link-subtle"
+                  onClick={() => {
+                    setModalInitialTab('time');
+                    setShowModesModal(true);
+                  }}
+                >
+                  Tempo livre / sem relógio
+                </button>
+              </div>
+              <div className="speed-grid-3">
+                {SPEED_BUTTONS.map((opt) => {
+                  const active = !timeControl.unlimited && timeControl.initialMs === opt.ms;
+                  return (
+                    <button
+                      key={opt.ms}
+                      type="button"
+                      className={`chip-btn ${active ? 'active' : ''}`}
+                      onClick={() =>
+                        setTimeControl({
+                          initialMs: opt.ms,
+                          incrementMs: useIncrement ? incSec * 1000 : 0,
+                          unlimited: false,
+                        })
+                      }
+                    >
+                      <strong>{opt.label}</strong>
+                      <small>{opt.tag}</small>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Increment option right below — OFF by default! */}
+              {!timeControl.unlimited && (
+                <div className="increment-toggle-row">
+                  <label className="checkbox-row" style={{ fontSize: '0.82rem' }}>
+                    <input
+                      type="checkbox"
+                      checked={useIncrement}
+                      onChange={(e) => setUseIncrement(e.target.checked)}
+                    />
+                    <span className="muted-text">Adicionar acréscimo por lance</span>
+                  </label>
+                  {useIncrement && (
+                    <div className="row-wrap gap-xs">
+                      {INC_OPTIONS.map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          className={`chip-btn chip-xs ${incSec === s ? 'active' : ''}`}
+                          onClick={() => setIncSec(s)}
+                        >
+                          +{s}s
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Dedicated Modal Button for Modes & Visual Custom Board Editor */}
             <button
               type="button"
               className="waterfall-toggle"
-              onClick={() => setShowAdvanced((v) => !v)}
-              aria-expanded={showAdvanced}
+              onClick={() => {
+                setModalInitialTab('mode');
+                setShowModesModal(true);
+              }}
             >
-              <span>
-                ⚙️ {activeTimeLabel} · {activeModeLabel}
-                {roomPassword.trim() ? ' · 🔒 Com senha' : ''}
-              </span>
-              <span className="waterfall-chevron">{showAdvanced ? '▲ Ocultar' : '▼ Ajustar'}</span>
+              <span>♟️ Modo: <strong>{modeName}</strong></span>
+              <span className="waterfall-chevron">Escolher modo / Editor →</span>
             </button>
-
-            {showAdvanced && (
-              <div className="waterfall-drawer stack-sm">
-                <div className="two-col">
-                  <label className="field">
-                    <span>Nome da mesa</span>
-                    <input
-                      type="text"
-                      className="text-input"
-                      maxLength={40}
-                      placeholder="Mesa dos Amigos"
-                      value={roomName}
-                      onChange={(e) => setRoomName(e.target.value)}
-                    />
-                  </label>
-
-                  <label className="field">
-                    <span>🔒 Senha (opcional)</span>
-                    <input
-                      type="password"
-                      className="text-input"
-                      maxLength={64}
-                      autoComplete="new-password"
-                      placeholder="Sem senha"
-                      value={roomPassword}
-                      onChange={(e) => setRoomPassword(e.target.value)}
-                    />
-                  </label>
-                </div>
-
-                <div className="stack-xs">
-                  <span className="field-label">⏱️ Tempo</span>
-                  <div className="row-wrap gap-xs">
-                    {HOME_TIME_OPTIONS.map((opt, idx) => (
-                      <button
-                        key={opt.label}
-                        type="button"
-                        className={`chip-btn chip-xs ${selectedTimeIdx === idx ? 'active' : ''}`}
-                        onClick={() => setSelectedTimeIdx(idx)}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="stack-xs">
-                  <span className="field-label">♟️ Modo</span>
-                  <div className="row-wrap gap-xs">
-                    {GAME_MODES.map((m) => (
-                      <button
-                        key={m.id}
-                        type="button"
-                        className={`chip-btn chip-xs ${selectedMode === m.id ? 'active' : ''}`}
-                        onClick={() => setSelectedMode(m.id)}
-                      >
-                        {m.shortLabel}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
 
             {error && <p className="error-text">{error}</p>}
 
@@ -265,7 +334,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </form>
         </section>
 
-        {/* Layer 3: Compact Recent Matches (only appears when user has history) */}
         {recentMatches.length > 0 && (
           <section className="panel-card stack-xs home-recent-card">
             <div className="panel-header">
@@ -299,6 +367,25 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </section>
         )}
       </main>
+
+      {showModesModal && (
+        <TimeConfigModal
+          config={modalConfig}
+          pieceStyle={pieceStyle}
+          initialTab={modalInitialTab}
+          showAntiErrorNotice={false}
+          onApply={(patch) => {
+            setTimeControl(patch.timeControl);
+            setUseIncrement(!patch.timeControl.unlimited && patch.timeControl.incrementMs > 0);
+            if (patch.timeControl.incrementMs > 0) {
+              setIncSec(Math.round(patch.timeControl.incrementMs / 1000));
+            }
+            setModeId(patch.modeId);
+            if (patch.customFen) setCustomFen(patch.customFen);
+          }}
+          onClose={() => setShowModesModal(false)}
+        />
+      )}
     </div>
   );
 };

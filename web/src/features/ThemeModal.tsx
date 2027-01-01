@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import type { PieceSymbol } from '@eleitochess/shared';
+import type { Color, PieceSymbol } from '@eleitochess/shared';
 import { ChessPieceSvg } from '../board/pieces.tsx';
 import {
   loadSoundSettings,
   playChessSfx,
+  preloadActiveSoundPack,
   saveSoundSettings,
   SOUND_PACKS,
   type SoundSettings,
@@ -13,6 +14,7 @@ import {
   PRESET_THEMES,
   type AnimSpeed,
   type BoardRadius,
+  type BoardTexture,
   type EleitoTheme,
   type PieceStyle,
 } from '../lib/themes.ts';
@@ -38,12 +40,52 @@ const COLOR_FIELDS: Array<{ key: keyof EleitoTheme; label: string }> = [
   { key: 'arrowGreen', label: 'Seta Verde' },
 ];
 
-const PREVIEW_PIECES: PieceSymbol[] = ['k', 'q', 'r', 'b', 'n', 'p'];
+const TEXTURES: Array<{ id: BoardTexture; label: string }> = [
+  { id: 'matte', label: 'Fosco' },
+  { id: 'wood', label: '🪵 Madeira' },
+  { id: 'stone', label: '🪨 Pedra/Mármore' },
+  { id: 'medieval', label: '🏰 Medieval' },
+];
+
+// Live 4x4 example board cells so the user immediately sees EVERY setting in action!
+const SAMPLE_BOARD: Array<{
+  r: number;
+  c: number;
+  file: string;
+  rank: string;
+  piece?: { type: PieceSymbol; color: Color };
+  isLast?: boolean;
+  isDot?: boolean;
+  isCap?: boolean;
+}> = [
+  { r: 0, c: 0, file: 'c', rank: '6' },
+  { r: 0, c: 1, file: 'd', rank: '6', piece: { type: 'k', color: 'b' } },
+  { r: 0, c: 2, file: 'e', rank: '6', piece: { type: 'p', color: 'b' }, isCap: true },
+  { r: 0, c: 3, file: 'f', rank: '6', piece: { type: 'n', color: 'b' } },
+  { r: 1, c: 0, file: 'c', rank: '5', isDot: true },
+  { r: 1, c: 1, file: 'd', rank: '5', piece: { type: 'q', color: 'w' }, isLast: true },
+  { r: 1, c: 2, file: 'e', rank: '5', isDot: true },
+  { r: 1, c: 3, file: 'f', rank: '5' },
+  { r: 2, c: 0, file: 'c', rank: '4', piece: { type: 'b', color: 'w' } },
+  { r: 2, c: 1, file: 'd', rank: '4', isLast: true },
+  { r: 2, c: 2, file: 'e', rank: '4', piece: { type: 'n', color: 'w' } },
+  { r: 2, c: 3, file: 'f', rank: '4' },
+  { r: 3, c: 0, file: 'c', rank: '3', piece: { type: 'r', color: 'w' } },
+  { r: 3, c: 1, file: 'd', rank: '3', piece: { type: 'p', color: 'w' } },
+  { r: 3, c: 2, file: 'e', rank: '3' },
+  { r: 3, c: 3, file: 'f', rank: '3', piece: { type: 'k', color: 'w' } },
+];
 
 export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, onClose }) => {
   const [tab, setTab] = useState<'themes' | 'pieces' | 'audio'>('themes');
+  const [showMoreThemes, setShowMoreThemes] = useState(false);
+  const [showColorEditor, setShowColorEditor] = useState(false);
   const [sound, setSound] = useState<SoundSettings>(() => loadSoundSettings());
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  const featuredThemes = PRESET_THEMES.filter((t) => t.category === 'featured');
+  const colorblindThemes = PRESET_THEMES.filter((t) => t.category === 'colorblind');
+  const extraThemes = PRESET_THEMES.filter((t) => t.category === 'elaborate');
 
   const updateColor = (key: keyof EleitoTheme, value: string) => {
     onChangeTheme({
@@ -58,23 +100,108 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
     const next = { ...sound, ...patch };
     setSound(next);
     saveSoundSettings(next);
+    preloadActiveSoundPack();
   };
 
   const exportTheme = async () => {
     try {
       await navigator.clipboard.writeText(JSON.stringify(theme, null, 2));
-      setFeedback('Tema JSON copiado para a área de transferência!');
-      window.setTimeout(() => setFeedback(null), 2500);
+      setFeedback('Tema JSON copiado!');
+      window.setTimeout(() => setFeedback(null), 2200);
     } catch {
       setFeedback('Não foi possível copiar o tema.');
     }
   };
 
+  const renderThemeCard = (preset: EleitoTheme) => (
+    <button
+      key={preset.id}
+      type="button"
+      className={`theme-preset-card ${theme.id === preset.id ? 'active' : ''}`}
+      onClick={() => onChangeTheme({ ...preset })}
+    >
+      <div className="mini-board-swatch">
+        <span style={{ background: preset.boardLight }} />
+        <span style={{ background: preset.boardDark }} />
+        <span style={{ background: preset.boardDark }} />
+        <span style={{ background: preset.boardLight }} />
+      </div>
+      <div className="theme-preset-info">
+        <strong>{preset.name}</strong>
+        {preset.badge ? (
+          <small className="muted-text" style={{ fontSize: '0.68rem' }}>
+            {preset.badge}
+          </small>
+        ) : (
+          <div className="swatch-dots">
+            <i style={{ background: preset.pageBg }} />
+            <i style={{ background: preset.accent }} />
+            <i style={{ background: preset.lastMove }} />
+          </div>
+        )}
+      </div>
+    </button>
+  );
+
+  const renderLiveExampleBoard = () => (
+    <div className="live-preview-box">
+      <div
+        className="live-preview-board"
+        style={{
+          borderRadius:
+            theme.boardRadius === 'sharp' ? 2 : theme.boardRadius === 'pill' ? 18 : 10,
+        }}
+      >
+        {SAMPLE_BOARD.map((cell) => {
+          const isLight = (cell.r + cell.c) % 2 === 0;
+          return (
+            <div
+              key={`${cell.r}-${cell.c}`}
+              className={`live-prev-sq ${isLight ? 'sq-light' : 'sq-dark'} ${
+                cell.isLast ? 'sq-last-move' : ''
+              }`}
+            >
+              {theme.showCoords && cell.c === 0 && (
+                <span className="coord-label coord-tl">{cell.rank}</span>
+              )}
+              {theme.showCoords && cell.r === 3 && (
+                <span className="coord-label coord-br">{cell.file}</span>
+              )}
+              {theme.showLegalGuides && cell.isDot && <span className="legal-move-dot" />}
+              {theme.showLegalGuides && cell.isCap && (
+                <span className="legal-capture-ring" style={{ position: 'absolute' }} />
+              )}
+              {cell.piece && (
+                <ChessPieceSvg
+                  type={cell.piece.type}
+                  color={cell.piece.color}
+                  style={theme.pieceStyle}
+                  className="piece-svg"
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div className="live-preview-caption stack-xs">
+        <strong>Prévia ao vivo do seu tabuleiro</strong>
+        <small className="muted-text">
+          Tema: <strong>{theme.name}</strong> · Peças:{' '}
+          <strong>{PIECE_SKINS.find((s) => s.id === theme.pieceStyle)?.name}</strong> · Textura:{' '}
+          <strong>{TEXTURES.find((t) => t.id === theme.boardTexture)?.label}</strong>
+        </small>
+        <small className="muted-text">
+          Tudo muda instantaneamente — inclusive no meio da partida!
+        </small>
+      </div>
+    </div>
+  );
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card modal-wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <h2>🎨 Estúdio 100% Personalizável</h2>
+          <h2>🎨 Visual, Peças & Sons</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar">
             ✕
           </button>
@@ -86,7 +213,7 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
             className={tab === 'themes' ? 'active' : ''}
             onClick={() => setTab('themes')}
           >
-            🎨 Temas & Cores
+            🎨 Temas
           </button>
           <button
             type="button"
@@ -100,70 +227,82 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
             className={tab === 'audio' ? 'active' : ''}
             onClick={() => setTab('audio')}
           >
-            🔊 Pacotes de Som
+            🔊 Sons Reais
           </button>
         </div>
 
         <div className="modal-body stack-md">
           {feedback && <div className="info-banner">{feedback}</div>}
 
+          {(tab === 'themes' || tab === 'pieces') && renderLiveExampleBoard()}
+
           {tab === 'themes' && (
             <>
-              <div className="section-block">
-                <h3>8 Temas Prontos</h3>
-                <div className="theme-preset-grid">
-                  {PRESET_THEMES.map((preset) => (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      className={`theme-preset-card ${theme.id === preset.id ? 'active' : ''}`}
-                      onClick={() => onChangeTheme({ ...preset })}
-                    >
-                      <div className="mini-board-swatch">
-                        <span style={{ background: preset.boardLight }} />
-                        <span style={{ background: preset.boardDark }} />
-                        <span style={{ background: preset.boardDark }} />
-                        <span style={{ background: preset.boardLight }} />
-                      </div>
-                      <div className="theme-preset-info">
-                        <strong>{preset.name}</strong>
-                        <div className="swatch-dots">
-                          <i style={{ background: preset.pageBg }} />
-                          <i style={{ background: preset.accent }} />
-                          <i style={{ background: preset.lastMove }} />
-                        </div>
-                      </div>
-                    </button>
-                  ))}
-                </div>
+              <div className="section-block stack-sm">
+                <h3>Temas em Destaque (cada tema traz peças e textura próprias)</h3>
+                <div className="theme-preset-grid">{featuredThemes.map(renderThemeCard)}</div>
+
+                <button
+                  type="button"
+                  className="waterfall-toggle"
+                  onClick={() => setShowMoreThemes((v) => !v)}
+                >
+                  <span>✨ Escolher mais temas (Daltônicos, Alto Contraste, Pedra, Neon...)</span>
+                  <span className="waterfall-chevron">
+                    {showMoreThemes ? '▲ Ocultar' : '▼ Ver +6'}
+                  </span>
+                </button>
+
+                {showMoreThemes && (
+                  <div className="stack-sm">
+                    <span className="field-label">👁️ Acessibilidade & Daltônicos</span>
+                    <div className="theme-preset-grid">
+                      {colorblindThemes.map(renderThemeCard)}
+                    </div>
+                    <span className="field-label">✨ Mais Temas Elaborados</span>
+                    <div className="theme-preset-grid">{extraThemes.map(renderThemeCard)}</div>
+                  </div>
+                )}
               </div>
 
-              <div className="section-block">
-                <h3>Editor Livre de Todas as Cores (salvo localmente)</h3>
-                <div className="color-picker-grid">
-                  {COLOR_FIELDS.map(({ key, label }) => (
-                    <label key={key} className="color-picker-item">
-                      <span>{label}</span>
-                      <div className="color-input-wrap">
-                        <input
-                          type="color"
-                          value={String(theme[key])}
-                          onChange={(e) => updateColor(key, e.target.value)}
-                        />
-                        <code className="mono">{String(theme[key])}</code>
-                      </div>
-                    </label>
-                  ))}
-                </div>
+              <div className="section-block stack-sm">
+                <button
+                  type="button"
+                  className="waterfall-toggle"
+                  onClick={() => setShowColorEditor((v) => !v)}
+                >
+                  <span>🖌️ Editor Avançado de Cores (100% customizável)</span>
+                  <span className="waterfall-chevron">
+                    {showColorEditor ? '▲ Ocultar' : '▼ Abrir'}
+                  </span>
+                </button>
+
+                {showColorEditor && (
+                  <div className="color-picker-grid">
+                    {COLOR_FIELDS.map(({ key, label }) => (
+                      <label key={key} className="color-picker-item">
+                        <span>{label}</span>
+                        <div className="color-input-wrap">
+                          <input
+                            type="color"
+                            value={String(theme[key])}
+                            onChange={(e) => updateColor(key, e.target.value)}
+                          />
+                          <code className="mono">{String(theme[key])}</code>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                )}
               </div>
             </>
           )}
 
           {tab === 'pieces' && (
             <>
-              <div className="section-block">
-                <h3>5 Skins de Peças (SVG nítido em qualquer tela)</h3>
-                <div className="skin-grid">
+              <div className="section-block stack-sm">
+                <h3>9 Modelos de Peças (3D, Medieval, Madeira, Torneio, Pixel...)</h3>
+                <div className="skin-grid-9">
                   {PIECE_SKINS.map((skin) => (
                     <button
                       key={skin.id}
@@ -186,30 +325,27 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
                     </button>
                   ))}
                 </div>
-
-                {/* Live 6-piece gallery preview */}
-                <div className="piece-showcase">
-                  {PREVIEW_PIECES.map((sym, idx) => (
-                    <div
-                      key={sym}
-                      className="showcase-cell"
-                      style={{
-                        background: idx % 2 === 0 ? theme.boardLight : theme.boardDark,
-                      }}
-                    >
-                      <ChessPieceSvg
-                        type={sym}
-                        color={idx % 2 === 0 ? 'w' : 'b'}
-                        style={theme.pieceStyle}
-                        className="piece-svg"
-                      />
-                    </div>
-                  ))}
-                </div>
               </div>
 
               <div className="section-block stack-sm">
-                <h3>Preferências do Tabuleiro</h3>
+                <h3>Aparência do Tabuleiro (veja na prévia acima)</h3>
+
+                <div className="stack-xs">
+                  <span className="field-label">Material / Textura das casas</span>
+                  <div className="row-wrap gap-xs">
+                    {TEXTURES.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        className={`chip-btn chip-xs ${theme.boardTexture === t.id ? 'active' : ''}`}
+                        onClick={() => onChangeTheme({ ...theme, boardTexture: t.id })}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <div className="two-col">
                   <label className="checkbox-card">
                     <input
@@ -219,7 +355,7 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
                         onChangeTheme({ ...theme, showCoords: e.target.checked })
                       }
                     />
-                    <span>Mostrar coordenadas (a–h / 1–8)</span>
+                    <span>Mostrar letras e números (a–h / 1–8)</span>
                   </label>
                   <label className="checkbox-card">
                     <input
@@ -229,13 +365,13 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
                         onChangeTheme({ ...theme, showLegalGuides: e.target.checked })
                       }
                     />
-                    <span>Mostrar guias de casas legais</span>
+                    <span>Mostrar bolinhas de casas legais</span>
                   </label>
                 </div>
 
                 <div className="two-col">
                   <div className="stack-xs">
-                    <span className="field-label">Borda do tabuleiro</span>
+                    <span className="field-label">Cantos do tabuleiro</span>
                     <div className="row-wrap gap-xs">
                       {(
                         [
@@ -257,11 +393,11 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
                   </div>
 
                   <div className="stack-xs">
-                    <span className="field-label">Velocidade da animação</span>
+                    <span className="field-label">Animação das peças</span>
                     <div className="row-wrap gap-xs">
                       {(
                         [
-                          ['instant', '0ms'],
+                          ['instant', 'Instantânea'],
                           ['fast', 'Rápida'],
                           ['smooth', 'Suave'],
                         ] as Array<[AnimSpeed, string]>
@@ -285,7 +421,7 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
           {tab === 'audio' && (
             <div className="stack-md">
               <div className="section-block">
-                <h3>Pacotes de Som (Web Audio 0ms, sem downloads pesados)</h3>
+                <h3>Pacotes de Som Reais (Áudio gravado de madeira e impacto)</h3>
                 <div className="mode-grid">
                   {SOUND_PACKS.map((pack) => (
                     <button
@@ -295,7 +431,7 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
                       onClick={() => {
                         updateSound({ pack: pack.id, muteSfx: pack.id === 'silent' });
                         if (pack.id !== 'silent') {
-                          window.setTimeout(() => playChessSfx('move'), 20);
+                          window.setTimeout(() => playChessSfx('capture'), 40);
                         }
                       }}
                     >
@@ -308,7 +444,7 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
 
               <div className="section-block stack-sm">
                 <label className="field">
-                  <span>Volume geral: {Math.round(sound.volume * 100)}%</span>
+                  <span>Volume: {Math.round(sound.volume * 100)}%</span>
                   <input
                     type="range"
                     min={0}
@@ -324,28 +460,35 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
                     className="btn btn-secondary btn-xs"
                     onClick={() => playChessSfx('move')}
                   >
-                    ▶ Testar Lance
+                    ▶ Lance
                   </button>
                   <button
                     type="button"
                     className="btn btn-secondary btn-xs"
                     onClick={() => playChessSfx('capture')}
                   >
-                    ▶ Testar Captura
+                    ▶ Captura
                   </button>
                   <button
                     type="button"
                     className="btn btn-secondary btn-xs"
                     onClick={() => playChessSfx('check')}
                   >
-                    ▶ Testar Xeque
+                    ▶ Xeque
                   </button>
                   <button
                     type="button"
                     className="btn btn-secondary btn-xs"
-                    onClick={() => playChessSfx('start')}
+                    onClick={() => playChessSfx('lowTime')}
                   >
-                    ▶ Testar Início
+                    ▶ Alerta 10s
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-xs"
+                    onClick={() => playChessSfx('victory')}
+                  >
+                    ▶ Vitória
                   </button>
                 </div>
               </div>
@@ -354,7 +497,7 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
 
           <div className="modal-footer">
             <button type="button" className="btn btn-ghost btn-sm" onClick={exportTheme}>
-              📋 Copiar Tema JSON
+              📋 Copiar Tema
             </button>
             <button
               type="button"

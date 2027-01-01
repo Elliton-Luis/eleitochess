@@ -3,7 +3,15 @@ export type PieceSymbol = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
 export type BoardOrientation = 'white' | 'black' | 'side';
 export type AnnotationColor = 'red' | 'blue' | 'green';
 
-export type GameModeId = 'classic' | 'all-queens' | 'all-pawns' | 'knights-chaos' | 'custom';
+export type GameModeId =
+  | 'classic'
+  | 'chess960'
+  | 'king-of-the-hill'
+  | 'horde'
+  | 'all-queens'
+  | 'all-pawns'
+  | 'knights-chaos'
+  | 'custom';
 
 export interface GameModePreset {
   id: Exclude<GameModeId, 'custom'>;
@@ -89,6 +97,7 @@ export type GameStatus = 'lobby' | 'playing' | 'finished';
 
 export type GameEndReason =
   | 'checkmate'
+  | 'king-of-the-hill'
   | 'timeout'
   | 'resign'
   | 'stalemate'
@@ -134,6 +143,7 @@ export interface RoomState {
   moves: MoveRecord[];
   clock: ClockState;
   drawOfferBy: Color | null;
+  takebackOfferBy: Color | null;
   rematchVotes: {
     w: boolean;
     b: boolean;
@@ -160,6 +170,7 @@ export interface PublicRoomState {
   moves: MoveRecord[];
   clock: ClockState;
   drawOfferBy: Color | null;
+  takebackOfferBy: Color | null;
   rematchVotes: {
     w: boolean;
     b: boolean;

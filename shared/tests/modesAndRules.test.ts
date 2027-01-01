@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+import {
+  addOrReconnectClient,
+  applyPlayerMove,
+  createRoomState,
+  DEFAULT_TIME_CONTROL,
+  generateChess960Fen,
+  HORDE_FEN,
+  offerOrAcceptTakeback,
+  setSeatReady,
+  sitOnChair,
+  updateRoomConfig,
+  validateCustomFen,
+} from '../src/index.js';
+
+describe('new modes, threefold repetition, and takeback', () => {
+  it('defaults to 10 minutes with no increment (10 + 0)', () => {
+    expect(DEFAULT_TIME_CONTROL).toEqual({
+      initialMs: 600_000,
+      incrementMs: 0,
+      unlimited: false,
+    });
+  });
+
+  it('generates valid official Chess960 positions (opposite bishops, king between rooks)', () => {
+    for (let i = 0; i < 20; i++) {
+      const fen = generateChess960Fen();
+      const check = validateCustomFen(fen);
+      expect(check.valid).toBe(true);
+
+      const backRank = fen.split('/')[0];
+      expect(backRank).toHaveLength(8);
+      const b1 = backRank.indexOf('b');
+      const b2 = backRank.lastIndexOf('b');
+      expect((b1 + b2) % 2).toBe(1); // Opposite square colors
+
+      const r1 = backRank.indexOf('r');
+      const k = backRank.indexOf('k');
+      const r2 = backRank.lastIndexOf('r');
+      expect(r1).toBeLessThan(k);
+      expect(k).toBeLessThan(r2);
+    }
+  });
+
+  it('validates Horde mode starting position', () => {
+    const check = validateCustomFen(HORDE_FEN);
+    expect(check.valid).toBe(true);
+  });
+
+  it('wins immediately in King of the Hill when King steps on d4/e4/d5/e5', () => {
+    const state = createRoomState('koth1', 'Colina', 1000);
+    addOrReconnectClient(state, 'w', 'W', 'hw');
+    addOrReconnectClient(state, 'b', 'B', 'hb');
+    sitOnChair(state, 'w', 'W', 'hw', 'w');
+    sitOnChair(state, 'b', 'B', 'hb', 'b');
+    updateRoomConfig(state, 'w', { modeId: 'king-of-the-hill' });
+    setSeatReady(state, 'w', true, 2000);
+    setSeatReady(state, 'b', true, 2000);
+
+    // Put kings near center for quick KOTH test
+    state.fen = '7k/8/8/8/8/4K3/8/8 w - - 0 1';
+    const res = applyPlayerMove(state, 'w', 'e3', 'e4', undefined, 2500);
+    expect(res.ok).toBe(true);
+    expect(res.finished).toBe(true);
+    expect(state.result?.winner).toBe('w');
+    expect(state.result?.reason).toBe('king-of-the-hill');
+  });
+
+  it('automatically detects threefold repetition across move history', () => {
+    const state = createRoomState('rep01', 'Repeticao', 1000);
+    addOrReconnectClient(state, 'w', 'W', 'hw');
+    addOrReconnectClient(state, 'b', 'B', 'hb');
+    sitOnChair(state, 'w', 'W', 'hw', 'w');
+    sitOnChair(state, 'b', 'B', 'hb', 'b');
+    setSeatReady(state, 'w', true, 2000);
+    setSeatReady(state, 'b', true, 2000);
+
+    // Starting position = occurrence #1
+    // Cycle 1 -> back to starting position = occurrence #2
+    applyPlayerMove(state, 'w', 'g1', 'f3', undefined, 2100);
+    applyPlayerMove(state, 'b', 'g8', 'f6', undefined, 2200);
+    applyPlayerMove(state, 'w', 'f3', 'g1', undefined, 2300);
+    applyPlayerMove(state, 'b', 'f6', 'g8', undefined, 2400);
+    expect(state.status).toBe('playing');
+
+    // Cycle 2 -> back to starting position = occurrence #3 -> automatic threefold draw!
+    applyPlayerMove(state, 'w', 'g1', 'f3', undefined, 2500);
+    applyPlayerMove(state, 'b', 'g8', 'f6', undefined, 2600);
+    applyPlayerMove(state, 'w', 'f3', 'g1', undefined, 2700);
+    const last = applyPlayerMove(state, 'b', 'f6', 'g8', undefined, 2800);
+    expect(last.finished).toBe(true);
+    expect(state.status).toBe('finished');
+    expect(state.result?.winner).toBe('draw');
+    expect(state.result?.reason).toBe('threefold');
+  });
+
+  it('supports friendly takeback with opponent confirmation', () => {
+    const state = createRoomState('tkb01', 'Voltar', 1000);
+    addOrReconnectClient(state, 'w', 'W', 'hw');
+    addOrReconnectClient(state, 'b', 'B', 'hb');
+    sitOnChair(state, 'w', 'W', 'hw', 'w');
+    sitOnChair(state, 'b', 'B', 'hb', 'b');
+    setSeatReady(state, 'w', true, 2000);
+    setSeatReady(state, 'b', true, 2000);
+
+    // Cannot takeback before any move
+    expect(offerOrAcceptTakeback(state, 'w', 2050).ok).toBe(false);
+
+    applyPlayerMove(state, 'w', 'e2', 'e4', undefined, 2100);
+    expect(state.moves).toHaveLength(1);
+    expect(state.turn).toBe('b');
+
+    // White asks for takeback -> pending
+    expect(offerOrAcceptTakeback(state, 'w', 2200)).toEqual({ ok: true, accepted: false });
+    expect(state.takebackOfferBy).toBe('w');
+
+    // Black accepts -> reverts e4 and restores White's turn!
+    expect(offerOrAcceptTakeback(state, 'b', 2300)).toEqual({ ok: true, accepted: true });
+    expect(state.moves).toHaveLength(0);
+    expect(state.turn).toBe('w');
+    expect(state.fen).toBe(state.config.startFen);
+    expect(state.takebackOfferBy).toBeNull();
+  });
+});

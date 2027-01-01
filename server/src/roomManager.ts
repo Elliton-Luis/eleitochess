@@ -11,6 +11,7 @@ import {
   isValidRoomCode,
   normalizeRoomCode,
   offerOrAcceptDraw,
+  offerOrAcceptTakeback,
   placeSpectatorBet,
   requestRematch,
   resignMatch,
@@ -281,6 +282,7 @@ export class RoomManager {
             turn: room.state.turn,
             clock: room.state.clock,
             drawOfferBy: room.state.drawOfferBy,
+            takebackOfferBy: room.state.takebackOfferBy,
             status: room.state.status,
             result: room.state.result,
             lastSettlements: room.state.lastSettlements,
@@ -307,6 +309,17 @@ export class RoomManager {
         const res = offerOrAcceptDraw(room.state, client.clientId, now);
         if (!res.ok) {
           this.send(ws, { type: 'error', message: res.error ?? 'Erro na proposta de empate.' });
+          return;
+        }
+        this.rescheduleClockTimeout(room, now);
+        this.broadcastState(room, now);
+        return;
+      }
+
+      case 'takeback': {
+        const res = offerOrAcceptTakeback(room.state, client.clientId, now);
+        if (!res.ok) {
+          this.send(ws, { type: 'error', message: res.error ?? 'Erro ao voltar lance.' });
           return;
         }
         this.rescheduleClockTimeout(room, now);

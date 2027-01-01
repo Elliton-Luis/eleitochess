@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { isValidRoomCode, normalizeRoomCode } from '@eleitochess/shared';
 import { EleitoLogo } from './components/Logo.tsx';
+import { HelpModal } from './features/HelpModal.tsx';
 import { HistoryModal } from './features/HistoryModal.tsx';
 import { HomeView } from './features/HomeView.tsx';
 import { StatsModal } from './features/StatsModal.tsx';
@@ -22,6 +23,7 @@ export const App: React.FC = () => {
   const [theme, setTheme] = useState<EleitoTheme>(() => loadSavedTheme());
   const [showThemeModal, setShowThemeModal] = useState(false);
   const [showStatsModal, setShowStatsModal] = useState(false);
+  const [showHelpModal, setShowHelpModal] = useState(false);
   const [historyModalMatchId, setHistoryModalMatchId] = useState<string | null | undefined>(
     undefined
   );
@@ -110,15 +112,18 @@ export const App: React.FC = () => {
           onOpenThemes={() => setShowThemeModal(true)}
           onOpenStats={() => setShowStatsModal(true)}
           onOpenHistory={(matchId) => setHistoryModalMatchId(matchId ?? null)}
+          onOpenHelp={() => setShowHelpModal(true)}
         />
       ) : (
         <HomeView
           playerName={playerName}
+          pieceStyle={theme.pieceStyle}
           onSaveName={handleSaveName}
           onEnterRoom={navigateToRoom}
           onOpenThemes={() => setShowThemeModal(true)}
           onOpenStats={() => setShowStatsModal(true)}
           onOpenHistory={(matchId) => setHistoryModalMatchId(matchId ?? null)}
+          onOpenHelp={() => setShowHelpModal(true)}
         />
       )}
 
@@ -137,6 +142,8 @@ export const App: React.FC = () => {
           onClose={() => setShowStatsModal(false)}
         />
       )}
+
+      {showHelpModal && <HelpModal onClose={() => setShowHelpModal(false)} />}
 
       {historyModalMatchId !== undefined && (
         <HistoryModal

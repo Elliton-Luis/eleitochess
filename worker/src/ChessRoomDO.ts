@@ -10,6 +10,7 @@ import {
   isValidRoomCode,
   normalizeRoomCode,
   offerOrAcceptDraw,
+  offerOrAcceptTakeback,
   placeSpectatorBet,
   requestRematch,
   resignMatch,
@@ -391,6 +392,7 @@ export class ChessRoomDO extends DurableObject<Env> {
             turn: state.turn,
             clock: state.clock,
             drawOfferBy: state.drawOfferBy,
+            takebackOfferBy: state.takebackOfferBy,
             status: state.status,
             result: state.result,
             lastSettlements: state.lastSettlements,
@@ -418,6 +420,18 @@ export class ChessRoomDO extends DurableObject<Env> {
         const res = offerOrAcceptDraw(state, attachment.clientId, now);
         if (!res.ok) {
           this.send(ws, { type: 'error', message: res.error ?? 'Erro na proposta de empate.' });
+          return;
+        }
+        await this.saveState(state);
+        await this.scheduleAlarm(state, now);
+        this.broadcastState(state, now);
+        return;
+      }
+
+      case 'takeback': {
+        const res = offerOrAcceptTakeback(state, attachment.clientId, now);
+        if (!res.ok) {
+          this.send(ws, { type: 'error', message: res.error ?? 'Erro ao voltar lance.' });
           return;
         }
         await this.saveState(state);

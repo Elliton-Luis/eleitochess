@@ -42,6 +42,7 @@ import { saveMatchToHistory } from '../lib/matchHistory.ts';
 import { isSfxMuted, playChessSfx, setSfxMuted } from '../lib/sound.ts';
 import type { EleitoTheme } from '../lib/themes.ts';
 import { EmoteBar } from './EmoteBar.tsx';
+import { InviteModal } from './InviteModal.tsx';
 import { SpectatorPanel } from './SpectatorPanel.tsx';
 import { TimeConfigModal } from './TimeConfigModal.tsx';
 
@@ -53,18 +54,20 @@ interface TableViewProps {
   onOpenThemes: () => void;
   onOpenStats: () => void;
   onOpenHistory: (matchId?: string) => void;
+  onOpenHelp: () => void;
 }
 
 type LayerTab = 'match' | 'emotes' | 'crowd' | 'tools';
 
 const END_REASON_PT: Record<GameEndReason, string> = {
   checkmate: 'Xeque-mate',
+  'king-of-the-hill': 'Rei da Colina (centro conquistado!)',
   timeout: 'Tempo esgotado',
   resign: 'Desistência',
   stalemate: 'Afogamento (empate)',
   threefold: 'Repetição tripla (empate)',
-  insufficient: 'Material insuficiente',
-  'fifty-move': 'Regra dos 50 lances',
+  insufficient: 'Material insuficiente (empate)',
+  'fifty-move': 'Regra dos 50 lances (empate)',
   'draw-agreement': 'Empate por acordo',
 };
 
@@ -82,6 +85,7 @@ export const TableView: React.FC<TableViewProps> = ({
   onOpenThemes,
   onOpenStats,
   onOpenHistory,
+  onOpenHelp,
 }) => {
   const room = useChessRoom(roomId, playerName);
   const { roomState, mySeat, clientId, clockOffsetMs } = room;
@@ -98,10 +102,10 @@ export const TableView: React.FC<TableViewProps> = ({
     }
   }, [mySeat]);
 
-  // Layered UI state: Desktop uses 1 active tab; Mobile uses on-demand Bottom Sheet!
   const [desktopTab, setDesktopTab] = useState<LayerTab>('match');
   const [mobileSheet, setMobileSheet] = useState<LayerTab | null>(null);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [showInviteModal, setShowInviteModal] = useState(false);
 
   const [annotations, setAnnotations] = useState<AnnotationsState>(() => createEmptyAnnotations());
   const [annotationColor, setAnnotationColor] = useState<AnnotationColor>('red');
@@ -123,7 +127,6 @@ export const TableView: React.FC<TableViewProps> = ({
     }, 3000);
   }, []);
 
-  // Keyboard shortcuts: ←/→ move history scrub, F flip, Esc close sheets/cancel premoves
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (
@@ -135,6 +138,7 @@ export const TableView: React.FC<TableViewProps> = ({
       if (e.key === 'Escape') {
         setMobileSheet(null);
         setShowMoreMenu(false);
+        setShowInviteModal(false);
         return;
       }
       if (!roomState || roomState.moves.length === 0) return;
@@ -154,21 +158,44 @@ export const TableView: React.FC<TableViewProps> = ({
   }, [roomState?.moves.length]);
 
   const [displayClock, setDisplayClock] = useState<{ whiteMs: number; blackMs: number }>({
-    whiteMs: 300_000,
-    blackMs: 300_000,
+    whiteMs: 600_000,
+    blackMs: 600_000,
   });
+
+  // Urgent 10-second low-time sound alert on my turn (plays once entering <10s and at 5s/3s)
+  const lastAlertSecRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!roomState) return;
     const syncClock = () => {
       const serverNowApprox = Date.now() + clockOffsetMs;
-      setDisplayClock(computeRemainingMs(roomState.clock, roomState.turn, serverNowApprox));
+      const rem = computeRemainingMs(roomState.clock, roomState.turn, serverNowApprox);
+      setDisplayClock(rem);
+
+      if (
+        roomState.status === 'playing' &&
+        !roomState.config.timeControl.unlimited &&
+        roomState.clock.running
+      ) {
+        const activeMs = roomState.turn === 'w' ? rem.whiteMs : rem.blackMs;
+        if (activeMs > 0 && activeMs < 10_000) {
+          const sec = Math.ceil(activeMs / 1000);
+          if (lastAlertSecRef.current !== sec && (sec === 10 || sec === 5 || sec <= 3)) {
+            lastAlertSecRef.current = sec;
+            if (!mySeat || mySeat === roomState.turn) {
+              playChessSfx('lowTime');
+            }
+          }
+        } else {
+          lastAlertSecRef.current = null;
+        }
+      }
     };
     syncClock();
     if (!roomState.clock.running || roomState.config.timeControl.unlimited) return;
     const id = window.setInterval(syncClock, 100);
     return () => window.clearInterval(id);
-  }, [roomState, clockOffsetMs]);
+  }, [roomState, clockOffsetMs, mySeat]);
 
   const prevPlyRef = useRef<number>(0);
   const prevStatusRef = useRef<string>('lobby');
@@ -181,9 +208,11 @@ export const TableView: React.FC<TableViewProps> = ({
       setPremoveQueue([]);
       setReviewPly(null);
       setConfirmResign(false);
-      setMobileSheet(null); // Auto-clear sheet on mobile so full board is ready!
+      setMobileSheet(null);
     } else if (roomState.status === 'finished' && prevStatusRef.current === 'playing') {
-      playChessSfx('end');
+      const iWon = mySeat && roomState.result?.winner === mySeat;
+      const iLost = mySeat && roomState.result && roomState.result.winner !== 'draw' && roomState.result.winner !== mySeat;
+      playChessSfx(iWon ? 'victory' : iLost ? 'defeat' : 'end');
       setPremoveQueue([]);
       setConfirmResign(false);
     }
@@ -204,7 +233,7 @@ export const TableView: React.FC<TableViewProps> = ({
       setAnnotations((prev) => clearTemporaryAnnotations(prev));
     }
     prevPlyRef.current = ply;
-  }, [roomState]);
+  }, [roomState, mySeat]);
 
   useEffect(() => {
     if (!roomState || roomState.status !== 'playing' || !mySeat) return;
@@ -425,16 +454,6 @@ export const TableView: React.FC<TableViewProps> = ({
     }
   };
 
-  const handleCopyInvite = async () => {
-    const url = `${window.location.origin}/m/${roomId}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      showToast('📋 Link copiado!');
-    } catch {
-      showToast(`Link: ${url}`);
-    }
-  };
-
   const toggleSfx = () => {
     const next = !sfxMuted;
     setSfxMutedState(next);
@@ -556,19 +575,30 @@ export const TableView: React.FC<TableViewProps> = ({
   const displayCode = formatRoomCodeDisplay(roomState.roomId);
   const modeLabel =
     roomState.config.modeId === 'custom'
-      ? 'FEN'
+      ? 'Personalizado'
       : getModePreset(roomState.config.modeId).shortLabel;
   const mySeatObj = mySeat ? roomState.seats[mySeat] : null;
   const canEditConfig =
     roomState.status !== 'playing' &&
     (mySeat !== null || (!roomState.seats.w && !roomState.seats.b));
 
+  const opponentOfferedTakeback = Boolean(
+    mySeat && roomState.takebackOfferBy && roomState.takebackOfferBy !== mySeat
+  );
+  const opponentOfferedDraw = Boolean(
+    mySeat && roomState.drawOfferBy && roomState.drawOfferBy !== mySeat
+  );
+
   const renderPlayerCard = (color: Color, compact = false) => {
     const seat = roomState.seats[color];
     const isTurn = roomState.status === 'playing' && roomState.turn === color;
     const ms = color === 'w' ? displayClock.whiteMs : displayClock.blackMs;
     const isLowTime =
-      !roomState.config.timeControl.unlimited && ms < 10_000 && roomState.status === 'playing';
+      !roomState.config.timeControl.unlimited &&
+      ms > 0 &&
+      ms < 10_000 &&
+      roomState.status === 'playing';
+    const isCriticalActive = isLowTime && isTurn;
     const isMine = mySeat === color;
 
     const capturedList =
@@ -579,7 +609,11 @@ export const TableView: React.FC<TableViewProps> = ({
         : Math.max(0, -(material?.materialDiff ?? 0));
 
     return (
-      <div className={`player-bar ${isTurn ? 'is-active-turn' : ''} ${compact ? 'is-side-card' : ''}`}>
+      <div
+        className={`player-bar ${isTurn ? 'is-active-turn' : ''} ${
+          isCriticalActive ? 'is-low-time-bar' : ''
+        } ${compact ? 'is-side-card' : ''}`}
+      >
         <div className="player-bar-left">
           <span className={`seat-dot ${color === 'w' ? 'seat-dot-w' : 'seat-dot-b'}`} />
           {seat ? (
@@ -633,7 +667,11 @@ export const TableView: React.FC<TableViewProps> = ({
               Sair
             </button>
           )}
-          <div className={`clock-box ${isTurn ? 'ticking' : ''} ${isLowTime ? 'low-time' : ''}`}>
+          <div
+            className={`clock-box ${isTurn ? 'ticking' : ''} ${
+              isLowTime ? 'low-time' : ''
+            } ${isCriticalActive ? 'low-time-shake' : ''}`}
+          >
             {roomState.config.timeControl.unlimited ? '∞' : formatClockDisplay(ms)}
           </div>
         </div>
@@ -641,7 +679,6 @@ export const TableView: React.FC<TableViewProps> = ({
     );
   };
 
-  // Layer 2 content renderer (shared cleanly between Desktop side panel & Mobile bottom sheet!)
   const renderLayerContent = (active: LayerTab) => {
     if (active === 'emotes') {
       return <EmoteBar onSendEmote={room.sendEmote} />;
@@ -665,7 +702,10 @@ export const TableView: React.FC<TableViewProps> = ({
       return (
         <div className="panel-card stack-md">
           <div className="panel-header">
-            <h3>✏️ Visão, Setas & Marcações</h3>
+            <h3>✏️ Visão, Setas & Visual</h3>
+            <button type="button" className="btn btn-secondary btn-xs" onClick={onOpenThemes}>
+              🎨 Temas & Peças
+            </button>
           </div>
 
           <div className="stack-xs">
@@ -738,16 +778,13 @@ export const TableView: React.FC<TableViewProps> = ({
           </div>
 
           <p className="board-tip muted-text">
-            • <strong>3× botão direito (2s)</strong> trava marcação na casa.
-            <br />• <strong>Clique esquerdo logo após seta</strong> (ou clique no número) trava a
-            seta entre turnos.
-            <br />• Atalhos: <code>Alt</code>=Azul · <code>Shift</code>=Verde.
+            • <strong>3× direito (2s)</strong> trava casa · <strong>esquerdo após seta</strong>{' '}
+            trava seta.
           </p>
         </div>
       );
     }
 
-    // Default: 'match' layer (Lobby / Controls / Moves / Finished)
     return (
       <div className="panel-card stack-sm">
         {roomState.status === 'lobby' && (
@@ -760,7 +797,7 @@ export const TableView: React.FC<TableViewProps> = ({
                   className="btn btn-secondary btn-xs"
                   onClick={() => setShowConfigModal(true)}
                 >
-                  ⚙️ Tempo & Modo
+                  ⚙️ Modo & Tempo
                 </button>
               )}
             </div>
@@ -768,7 +805,7 @@ export const TableView: React.FC<TableViewProps> = ({
             <p className="muted-text text-sm" style={{ margin: 0 }}>
               {!roomState.seats.w || !roomState.seats.b
                 ? 'Sente em uma cadeira livre. A partida só inicia quando ambos estiverem prontos.'
-                : 'Ambos sentados! Clique em Pronto para iniciar o relógio.'}
+                : 'Ambos sentados! Clique em Pronto para iniciar.'}
             </p>
 
             {mySeat && mySeatObj && (
@@ -819,23 +856,37 @@ export const TableView: React.FC<TableViewProps> = ({
               <div className="row-wrap gap-xs">
                 <button
                   type="button"
-                  className={`btn flex-1 btn-sm ${
-                    roomState.drawOfferBy && roomState.drawOfferBy !== mySeat
-                      ? 'btn-primary'
-                      : 'btn-secondary'
+                  className={`btn flex-1 btn-xs ${
+                    opponentOfferedTakeback ? 'btn-primary' : 'btn-secondary'
+                  }`}
+                  disabled={roomState.moves.length === 0}
+                  onClick={room.requestTakeback}
+                  title="Pedir ou aceitar voltar 1 lance"
+                >
+                  {roomState.takebackOfferBy === mySeat
+                    ? '↩️ Pedido enviado'
+                    : opponentOfferedTakeback
+                      ? '↩️ Aceitar voltar!'
+                      : '↩️ Voltar lance'}
+                </button>
+
+                <button
+                  type="button"
+                  className={`btn flex-1 btn-xs ${
+                    opponentOfferedDraw ? 'btn-primary' : 'btn-secondary'
                   }`}
                   onClick={room.offerDraw}
                 >
                   {roomState.drawOfferBy === mySeat
-                    ? '🤝 Empate enviado'
-                    : roomState.drawOfferBy
-                      ? '🤝 Aceitar empate!'
+                    ? '🤝 Enviado'
+                    : opponentOfferedDraw
+                      ? '🤝 Aceitar!'
                       : '🤝 Empate'}
                 </button>
 
                 <button
                   type="button"
-                  className="btn btn-danger-ghost btn-sm"
+                  className="btn btn-danger-ghost btn-xs"
                   onClick={() => {
                     if (!confirmResign) {
                       setConfirmResign(true);
@@ -895,24 +946,23 @@ export const TableView: React.FC<TableViewProps> = ({
               </div>
             )}
 
-            <div className="row-wrap gap-xs">
+            {canEditConfig && (
               <button
                 type="button"
-                className="btn btn-secondary btn-xs flex-1"
-                onClick={() => onOpenHistory(`${roomState.roomId}-${roomState.result!.finishedAt}`)}
+                className="btn btn-secondary btn-sm"
+                onClick={() => setShowConfigModal(true)}
               >
-                📜 Replay & PGN
+                ⚙️ Jogar de Novo (Mudar Modo / Tempo)
               </button>
-              {canEditConfig && (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-xs flex-1"
-                  onClick={() => setShowConfigModal(true)}
-                >
-                  ⚙️ Regras
-                </button>
-              )}
-            </div>
+            )}
+
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs"
+              onClick={() => onOpenHistory(`${roomState.roomId}-${roomState.result!.finishedAt}`)}
+            >
+              🤖 Analisar com Stockfish & PGN
+            </button>
           </div>
         )}
 
@@ -1003,7 +1053,6 @@ export const TableView: React.FC<TableViewProps> = ({
 
   return (
     <div className="table-shell">
-      {/* Ultra-clean Single-Row Topbar (fits 100% on 360px mobile!) */}
       <header className="topbar topbar-compact">
         <div className="topbar-left-tight">
           <button
@@ -1049,10 +1098,10 @@ export const TableView: React.FC<TableViewProps> = ({
           <button
             type="button"
             className="btn btn-secondary btn-xs"
-            onClick={handleCopyInvite}
-            title="Copiar link de convite"
+            onClick={() => setShowInviteModal(true)}
+            title="QR Code e Link de Convite"
           >
-            📋 <span className="hide-xs">Convidar</span>
+            📲 <span className="hide-xs">Convidar</span>
           </button>
           <button
             type="button"
@@ -1075,7 +1124,7 @@ export const TableView: React.FC<TableViewProps> = ({
                     onOpenThemes();
                   }}
                 >
-                  🎨 Temas, Skins & Sons
+                  🎨 Temas, Peças & Sons
                 </button>
                 <button
                   type="button"
@@ -1084,7 +1133,7 @@ export const TableView: React.FC<TableViewProps> = ({
                     onOpenHistory();
                   }}
                 >
-                  📜 Histórico & Replay
+                  📜 Histórico & Stockfish
                 </button>
                 <button
                   type="button"
@@ -1094,6 +1143,15 @@ export const TableView: React.FC<TableViewProps> = ({
                   }}
                 >
                   🏆 Placar Head-to-Head
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    onOpenHelp();
+                  }}
+                >
+                  ❓ Guia Rápido / Ajuda
                 </button>
                 <button
                   type="button"
@@ -1112,7 +1170,7 @@ export const TableView: React.FC<TableViewProps> = ({
                       setShowConfigModal(true);
                     }}
                   >
-                    ⚙️ Tempo & Modo de Jogo
+                    ⚙️ Modo & Tempo
                   </button>
                 )}
               </div>
@@ -1128,7 +1186,6 @@ export const TableView: React.FC<TableViewProps> = ({
         </div>
       )}
 
-      {/* Floating Emotes (fixed top-right on desktop, subtle top-center on mobile — never blocks board) */}
       <div className="floating-emotes-anchor" aria-live="polite">
         {room.floatingEmotes.map((em) => (
           <div key={em.id} className="emote-bubble">
@@ -1141,10 +1198,26 @@ export const TableView: React.FC<TableViewProps> = ({
         ))}
       </div>
 
-      {/* Main Clean Stage */}
       <main className="arena-layout-clean">
         <section className="board-column">
-          {/* Quick inline lobby CTA on mobile/desktop so sitting & ready is 1 tap without opening sheets */}
+          {/* Inline urgent prompt when opponent asks for Takeback or Draw */}
+          {(opponentOfferedTakeback || opponentOfferedDraw) && (
+            <div className="review-banner">
+              <span>
+                {opponentOfferedTakeback
+                  ? '↩️ Oponente pediu para voltar o último lance'
+                  : '🤝 Oponente propôs empate'}
+              </span>
+              <button
+                type="button"
+                className="btn btn-primary btn-xs"
+                onClick={opponentOfferedTakeback ? room.requestTakeback : room.offerDraw}
+              >
+                Aceitar
+              </button>
+            </div>
+          )}
+
           {roomState.status === 'lobby' && mySeat && mySeatObj && (
             <div className="quick-lobby-strip">
               <button
@@ -1217,7 +1290,6 @@ export const TableView: React.FC<TableViewProps> = ({
 
           {orientation !== 'side' && renderPlayerCard(bottomColor)}
 
-          {/* Premove pill only appears when premoves are actively queued */}
           {premoveQueue.length > 0 && (
             <div className="premove-bar-inline">
               <span className="premove-pill">
@@ -1233,7 +1305,6 @@ export const TableView: React.FC<TableViewProps> = ({
             </div>
           )}
 
-          {/* Mobile Compact Action Dock (opens Layer 2 Bottom Sheets on demand!) */}
           <nav className="mobile-action-dock" aria-label="Ações da mesa">
             <button
               type="button"
@@ -1274,7 +1345,6 @@ export const TableView: React.FC<TableViewProps> = ({
           </nav>
         </section>
 
-        {/* Desktop Layer 2: Single Clean Tabbed Panel (zero stacked clutter!) */}
         <aside className="desktop-layered-sidebar stack-sm">
           <div className="sidebar-tabs">
             <button
@@ -1311,7 +1381,6 @@ export const TableView: React.FC<TableViewProps> = ({
         </aside>
       </main>
 
-      {/* Mobile Bottom Sheet Drawer (Layer 2 on phones) */}
       {mobileSheet && (
         <div className="sheet-backdrop" onClick={() => setMobileSheet(null)}>
           <div className="bottom-sheet" onClick={(e) => e.stopPropagation()}>
@@ -1331,9 +1400,19 @@ export const TableView: React.FC<TableViewProps> = ({
         </div>
       )}
 
+      {showInviteModal && (
+        <InviteModal
+          roomId={roomState.roomId}
+          roomName={roomState.roomName}
+          hasPassword={roomState.hasPassword}
+          onClose={() => setShowInviteModal(false)}
+        />
+      )}
+
       {showConfigModal && (
         <TimeConfigModal
           config={roomState.config}
+          pieceStyle={theme.pieceStyle}
           onApply={(patch) => room.updateConfig(patch)}
           onClose={() => setShowConfigModal(false)}
         />

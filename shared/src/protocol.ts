@@ -32,6 +32,7 @@ export type ClientMessage =
     }
   | { type: 'resign' }
   | { type: 'draw-offer' }
+  | { type: 'takeback' }
   | { type: 'rematch'; swapSides?: boolean }
   | { type: 'bet'; side: Color; amount: number }
   | { type: 'cheer'; side: Color | null }
@@ -69,6 +70,7 @@ export type ServerMessage =
       turn: Color;
       clock: ClockState;
       drawOfferBy: Color | null;
+      takebackOfferBy: Color | null;
       status: GameStatus;
       result: GameResult | null;
       lastSettlements: BetSettlement[];
