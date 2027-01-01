@@ -149,6 +149,27 @@ export function enqueuePremove(
 }
 
 /**
+ * Removes the premove at `index` (0-based) AND every premove queued after it ("cortando para cima").
+ * Example: removing index 0 (1') cancels 1'..10'.
+ */
+export function truncatePremovesFrom(
+  queue: readonly PremoveItem[],
+  index: number
+): PremoveItem[] {
+  if (index <= 0) return [];
+  if (index >= queue.length) return [...queue];
+  return queue.slice(0, index);
+}
+
+/**
+ * Steps back 1 queued premove (removes only the latest premove).
+ */
+export function undoLastPremove(queue: readonly PremoveItem[]): PremoveItem[] {
+  if (queue.length === 0) return [];
+  return queue.slice(0, -1);
+}
+
+/**
  * When it becomes `playerColor`'s turn, pops the head of the queue and validates it
  * against strict chess rules on `currentFen`.
  * - If legal: returns the move to send + remaining queue.

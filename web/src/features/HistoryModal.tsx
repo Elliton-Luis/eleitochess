@@ -1,14 +1,27 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  clearAllAnnotations,
+  clearTemporaryAnnotations,
   createEmptyAnnotations,
   formatRoomCodeDisplay,
   getTurnFromFen,
+  handleArrowDraw,
+  handleMarkerClick,
+  lockPendingArrow,
+  toggleArrowLockById,
+  truncateArrowsFromId,
+  truncateArrowsFromIndex,
+  undoLastAnnotation,
+  type AnnotationColor,
   type AnnotationsState,
   type BoardArrow,
   type BoardOrientation,
   type GameEndReason,
 } from '@eleitochess/shared';
 import { ChessBoard } from '../board/ChessBoard.tsx';
+import { AnnotationControlBar } from '../components/AnnotationControlBar.tsx';
+import { SandboxBanner } from '../components/SandboxBanner.tsx';
+import { useSandboxMoves } from '../hooks/useSandboxMoves.ts';
 import {
   clearMatchHistory,
   deleteMatchFromHistory,
@@ -42,9 +55,7 @@ const REASON_LABEL: Record<GameEndReason, string> = {
   'draw-agreement': 'Acordo',
 };
 
-const EMPTY_ANNOTATIONS = createEmptyAnnotations();
 const NOOP = () => undefined;
-const NOOP_FALSE = () => false;
 
 export const HistoryModal: React.FC<HistoryModalProps> = ({
   theme,
@@ -60,6 +71,12 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
   const [playing, setPlaying] = useState(false);
   const [copiedMsg, setCopiedMsg] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+
+  // User annotations inside History/Replay too!
+  const [annotations, setAnnotations] = useState<AnnotationsState>(() => createEmptyAnnotations());
+  const [annotationColor, setAnnotationColor] = useState<AnnotationColor>('red');
+  const [drawMode, setDrawMode] = useState(false);
+  const [drawLockAll, setDrawLockAll] = useState(false);
 
   const [sfEnabled, setSfEnabled] = useState(false);
   const [sfEval, setSfEval] = useState<StockfishEvaluation | null>(null);
@@ -77,8 +94,17 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
     setPlaying(false);
   }, [selected?.id]);
 
+  const baseFen = selected
+    ? plyIdx === 0
+      ? selected.startFen
+      : selected.moves[plyIdx - 1]?.fenAfter ?? selected.startFen
+    : null;
+
+  const sandbox = useSandboxMoves(baseFen);
+  const currentFen = sandbox.activeFen ?? baseFen;
+
   useEffect(() => {
-    if (!playing || !selected) return;
+    if (!playing || !selected || sandbox.isActive) return;
     if (plyIdx >= selected.moves.length) {
       setPlaying(false);
       return;
@@ -88,36 +114,40 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
       750
     );
     return () => window.clearTimeout(id);
-  }, [playing, plyIdx, selected]);
+  }, [playing, plyIdx, selected, sandbox.isActive]);
 
   useEffect(() => {
     if (!selected) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'ArrowLeft') {
         setPlaying(false);
-        setPlyIdx((p) => Math.max(0, p - 1));
+        if (!sandbox.stepSandboxBack()) {
+          setPlyIdx((p) => Math.max(0, p - 1));
+        }
       } else if (e.key === 'ArrowRight') {
         setPlaying(false);
-        setPlyIdx((p) => Math.min(selected.moves.length, p + 1));
+        if (!sandbox.stepSandboxForward()) {
+          setPlyIdx((p) => Math.min(selected.moves.length, p + 1));
+        }
+      } else if (e.key === 'Escape' && sandbox.isActive) {
+        sandbox.exitSandbox();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selected]);
-
-  const currentFen = selected
-    ? plyIdx === 0
-      ? selected.startFen
-      : selected.moves[plyIdx - 1]?.fenAfter ?? selected.startFen
-    : null;
+  }, [selected, sandbox.stepSandboxBack, sandbox.stepSandboxForward, sandbox.isActive, sandbox.exitSandbox]);
 
   const boardAnnotations: AnnotationsState = useMemo(() => {
-    if (!sfEnabled || sfArrows.length === 0) return EMPTY_ANNOTATIONS;
-    return { ...EMPTY_ANNOTATIONS, arrows: sfArrows };
-  }, [sfEnabled, sfArrows]);
+    if (!sfEnabled || sfArrows.length === 0) return annotations;
+    return {
+      ...annotations,
+      arrows: [...sfArrows, ...annotations.arrows],
+    };
+  }, [sfEnabled, sfArrows, annotations]);
 
-  const currentLastMove =
-    selected && plyIdx > 0
+  const currentLastMove = sandbox.isActive
+    ? sandbox.activeLastMove
+    : selected && plyIdx > 0
       ? { from: selected.moves[plyIdx - 1].from, to: selected.moves[plyIdx - 1].to }
       : null;
 
@@ -140,12 +170,23 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
   };
 
   const whitePct = sfEval ? evalToWhitePercent(sfEval) : 50;
+  const currentTurn = currentFen ? getTurnFromFen(currentFen) : 'w';
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card modal-xl" onClick={(e) => e.stopPropagation()}>
+    <div
+      className={`modal-backdrop ${sandbox.isActive ? 'sandbox-backdrop-tint' : ''}`}
+      onClick={onClose}
+    >
+      <div
+        className={`modal-card modal-xl ${sandbox.isActive ? 'sandbox-mode-surface' : ''}`}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
-          <h2>📜 Histórico, Replay & Stockfish ({matches.length})</h2>
+          <h2>
+            {sandbox.isActive
+              ? '🧪 Modo Teste no Histórico (Simulação)'
+              : `📜 Histórico, Replay & Stockfish (${matches.length})`}
+          </h2>
           <div className="row-wrap gap-xs">
             {matches.length > 0 && (
               <button
@@ -177,8 +218,8 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
               <span className="empty-icon">♟️</span>
               <strong>Nenhuma partida concluída neste navegador ainda.</strong>
               <p className="muted-text text-sm">
-                Assim que uma partida terminar, ela aparecerá aqui com replay lance a lance e
-                análise profunda do Stockfish (melhor lance + resposta + pior lance e punição).
+                Assim que uma partida terminar, ela aparecerá aqui com replay lance a lance, modo
+                teste livre (sem salvar) e análise do Stockfish (1→2→3 + pior lance em vermelho).
               </p>
             </div>
           ) : (
@@ -233,6 +274,23 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
 
               {selected && currentFen && (
                 <div className="history-replay stack-sm">
+                  {sandbox.isActive ? (
+                    <SandboxBanner
+                      sandboxMoves={sandbox.sandboxMoves}
+                      sandboxIndex={sandbox.sandboxIndex}
+                      onJumpTo={sandbox.jumpToSandboxIndex}
+                      onUndo={sandbox.undoSandboxMove}
+                      onExit={sandbox.exitSandbox}
+                    />
+                  ) : (
+                    <div className="sandbox-hint-strip">
+                      <span>
+                        🧪 <strong>Dica:</strong> mova qualquer peça no tabuleiro para simular
+                        jogadas (<strong>Modo Teste</strong> — nada fica salvo).
+                      </span>
+                    </div>
+                  )}
+
                   <div className="replay-stage-with-eval">
                     {sfEnabled && (
                       <div className="eval-bar-vertical">
@@ -247,28 +305,71 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                     <div className="replay-board-wrap">
                       <ChessBoard
                         fen={currentFen}
-                        turn={getTurnFromFen(currentFen)}
+                        turn={currentTurn}
                         orientation={orientation}
-                        mySeat={null}
-                        isPlaying={false}
-                        viewOnly
+                        mySeat={currentTurn}
+                        isPlaying={true}
+                        viewOnly={false}
+                        drawMode={drawMode}
+                        drawLockAll={drawLockAll}
+                        sandboxMode={sandbox.isActive}
                         lastMove={currentLastMove}
                         pieceStyle={theme.pieceStyle}
                         showCoords={theme.showCoords}
-                        showLegalGuides={false}
+                        showLegalGuides={theme.showLegalGuides}
                         annotations={boardAnnotations}
-                        selectedAnnotationColor="green"
+                        selectedAnnotationColor={annotationColor}
                         premoveQueue={[]}
-                        onPlayMove={NOOP}
+                        onPlayMove={(from, to, promo) => {
+                          setPlaying(false);
+                          sandbox.playSandboxMove(from, to, promo);
+                        }}
                         onEnqueuePremove={NOOP}
                         onClearPremoves={NOOP}
-                        onRightSquareClick={NOOP}
-                        onDrawArrow={NOOP}
-                        onLeftBoardClick={NOOP_FALSE}
-                        onToggleArrowLock={NOOP}
+                        onRightSquareClick={(sq, col) =>
+                          setAnnotations((prev) => handleMarkerClick(prev, sq, col, Date.now()).state)
+                        }
+                        onDrawArrow={(from, to, col, lock) =>
+                          setAnnotations((prev) =>
+                            handleArrowDraw(prev, from, to, col, Date.now(), lock).state
+                          )
+                        }
+                        onLeftBoardClick={() => {
+                          let locked = false;
+                          setAnnotations((prev) => {
+                            const attempt = lockPendingArrow(prev);
+                            if (attempt.locked) {
+                              locked = true;
+                              return attempt.state;
+                            }
+                            return clearTemporaryAnnotations(prev);
+                          });
+                          return locked;
+                        }}
+                        onToggleArrowLock={(id) =>
+                          setAnnotations((prev) => toggleArrowLockById(prev, id))
+                        }
+                        onTruncateArrow={(id) =>
+                          setAnnotations((prev) => truncateArrowsFromId(prev, id))
+                        }
                       />
                     </div>
                   </div>
+
+                  <AnnotationControlBar
+                    annotations={annotations}
+                    drawMode={drawMode}
+                    drawLockAll={drawLockAll}
+                    annotationColor={annotationColor}
+                    onSelectColor={setAnnotationColor}
+                    onToggleDrawLockAll={() => setDrawLockAll((v) => !v)}
+                    onExitDrawMode={() => setDrawMode(false)}
+                    onUndoAnnotation={() => setAnnotations((prev) => undoLastAnnotation(prev))}
+                    onTruncateArrowAt={(idx) =>
+                      setAnnotations((prev) => truncateArrowsFromIndex(prev, idx))
+                    }
+                    onClearAll={() => setAnnotations(clearAllAnnotations())}
+                  />
 
                   <StockfishPanel
                     fen={currentFen}
@@ -286,6 +387,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                       className="btn btn-secondary btn-xs"
                       onClick={() => {
                         setPlaying(false);
+                        sandbox.exitSandbox();
                         setPlyIdx(0);
                       }}
                     >
@@ -296,7 +398,9 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                       className="btn btn-secondary btn-xs"
                       onClick={() => {
                         setPlaying(false);
-                        setPlyIdx((p) => Math.max(0, p - 1));
+                        if (!sandbox.stepSandboxBack()) {
+                          setPlyIdx((p) => Math.max(0, p - 1));
+                        }
                       }}
                     >
                       ◀
@@ -305,6 +409,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                       type="button"
                       className="btn btn-primary btn-xs"
                       onClick={() => {
+                        sandbox.exitSandbox();
                         if (plyIdx >= selected.moves.length) setPlyIdx(0);
                         setPlaying((v) => !v);
                       }}
@@ -316,7 +421,9 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                       className="btn btn-secondary btn-xs"
                       onClick={() => {
                         setPlaying(false);
-                        setPlyIdx((p) => Math.min(selected.moves.length, p + 1));
+                        if (!sandbox.stepSandboxForward()) {
+                          setPlyIdx((p) => Math.min(selected.moves.length, p + 1));
+                        }
                       }}
                     >
                       ▶
@@ -326,10 +433,18 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                       className="btn btn-secondary btn-xs"
                       onClick={() => {
                         setPlaying(false);
+                        sandbox.exitSandbox();
                         setPlyIdx(selected.moves.length);
                       }}
                     >
                       ⏭
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn btn-xs ${drawMode ? 'btn-primary' : 'btn-ghost'}`}
+                      onClick={() => setDrawMode((v) => !v)}
+                    >
+                      ✏️ Setas
                     </button>
                     <button
                       type="button"
@@ -342,6 +457,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                     </button>
                     <span className="muted-text text-sm">
                       {plyIdx}/{selected.moves.length}
+                      {sandbox.isActive ? ` (+${sandbox.sandboxIndex} teste)` : ''}
                     </span>
                   </div>
 
@@ -350,9 +466,10 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                       <button
                         key={idx}
                         type="button"
-                        className={`move-chip ${plyIdx === idx + 1 ? 'active' : ''}`}
+                        className={`move-chip ${!sandbox.isActive && plyIdx === idx + 1 ? 'active' : ''}`}
                         onClick={() => {
                           setPlaying(false);
+                          sandbox.exitSandbox();
                           setPlyIdx(idx + 1);
                         }}
                       >

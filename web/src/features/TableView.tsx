@@ -18,6 +18,11 @@ import {
   MAX_PREMOVES,
   toggleArrowLockById,
   togglePlayerFlip,
+  truncateArrowsFromId,
+  truncateArrowsFromIndex,
+  truncatePremovesFrom,
+  undoLastAnnotation,
+  undoLastPremove,
   type AnnotationColor,
   type AnnotationsState,
   type BoardArrow,
@@ -29,8 +34,11 @@ import {
 } from '@eleitochess/shared';
 import { ChessBoard } from '../board/ChessBoard.tsx';
 import { ChessPieceSvg } from '../board/pieces.tsx';
+import { AnnotationControlBar } from '../components/AnnotationControlBar.tsx';
 import { EleitoLogo } from '../components/Logo.tsx';
+import { SandboxBanner } from '../components/SandboxBanner.tsx';
 import { useChessRoom } from '../hooks/useChessRoom.ts';
+import { useSandboxMoves } from '../hooks/useSandboxMoves.ts';
 import {
   CAPIVARA_AID_COINS,
   getRivalRecord,
@@ -139,35 +147,7 @@ export const TableView: React.FC<TableViewProps> = ({
     }, 3000);
   }, []);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (
-        document.activeElement instanceof HTMLInputElement ||
-        document.activeElement instanceof HTMLTextAreaElement
-      ) {
-        return;
-      }
-      if (e.key === 'Escape') {
-        setMobileSheet(null);
-        setShowMoreMenu(false);
-        setShowInviteModal(false);
-        return;
-      }
-      if (!roomState || roomState.moves.length === 0) return;
-      const total = roomState.moves.length;
-      if (e.key === 'ArrowLeft') {
-        setReviewPly((cur) => Math.max(0, (cur ?? total) - 1));
-      } else if (e.key === 'ArrowRight') {
-        setReviewPly((cur) => {
-          if (cur === null) return null;
-          const next = cur + 1;
-          return next >= total ? null : next;
-        });
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [roomState?.moves.length]);
+  // Keyboard shortcuts are attached below after sandbox state is initialized.
 
   const [displayClock, setDisplayClock] = useState<{ whiteMs: number; blackMs: number }>({
     whiteMs: 600_000,
@@ -392,6 +372,14 @@ export const TableView: React.FC<TableViewProps> = ({
     showToast('Pre-moves cancelados.');
   }, [showToast]);
 
+  const handleUndoPremove = useCallback(() => {
+    setPremoveQueue((prev) => undoLastPremove(prev));
+  }, []);
+
+  const handleTruncatePremoveAt = useCallback((idx: number) => {
+    setPremoveQueue((prev) => truncatePremovesFrom(prev, idx));
+  }, []);
+
   const handleRightSquareClick = useCallback(
     (square: string, color: AnnotationColor) => {
       setAnnotations((prev) => {
@@ -440,6 +428,10 @@ export const TableView: React.FC<TableViewProps> = ({
     setAnnotations((prev) => toggleArrowLockById(prev, arrowId));
   }, []);
 
+  const handleTruncateArrowById = useCallback((arrowId: string) => {
+    setAnnotations((prev) => truncateArrowsFromId(prev, arrowId));
+  }, []);
+
   const handlePlaceBet = (side: Color, amount: number) => {
     const prevStake = myActiveStakeRef.current;
     const diff = amount - prevStake;
@@ -483,8 +475,14 @@ export const TableView: React.FC<TableViewProps> = ({
     setOrientation((o) => (o === 'side' ? 'white' : o === 'white' ? 'black' : 'side'));
   };
 
-  const isReviewing = reviewPly !== null && roomState && reviewPly < roomState.moves.length;
-  const boardFen = useMemo(() => {
+  const isReviewing = Boolean(
+    reviewPly !== null && roomState && reviewPly < roomState.moves.length
+  );
+  const canSandbox = Boolean(
+    roomState && (isReviewing || roomState.status === 'finished')
+  );
+
+  const historyBaseFen = useMemo(() => {
     if (!roomState) return null;
     if (isReviewing) {
       if (reviewPly === 0) return roomState.config.startFen;
@@ -493,15 +491,72 @@ export const TableView: React.FC<TableViewProps> = ({
     return room.displayFen ?? roomState.fen;
   }, [roomState, isReviewing, reviewPly, room.displayFen]);
 
+  const sandbox = useSandboxMoves(canSandbox ? historyBaseFen : null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (
+        document.activeElement instanceof HTMLInputElement ||
+        document.activeElement instanceof HTMLTextAreaElement
+      ) {
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (sandbox.isActive) {
+          sandbox.exitSandbox();
+          return;
+        }
+        setMobileSheet(null);
+        setShowMoreMenu(false);
+        setShowInviteModal(false);
+        return;
+      }
+      if (!roomState || roomState.moves.length === 0) return;
+      const total = roomState.moves.length;
+      if (e.key === 'ArrowLeft') {
+        if (!sandbox.stepSandboxBack()) {
+          setReviewPly((cur) => Math.max(0, (cur ?? total) - 1));
+        }
+      } else if (e.key === 'ArrowRight') {
+        if (!sandbox.stepSandboxForward()) {
+          setReviewPly((cur) => {
+            if (cur === null) return null;
+            const next = cur + 1;
+            return next >= total ? null : next;
+          });
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [
+    roomState?.moves.length,
+    sandbox.isActive,
+    sandbox.exitSandbox,
+    sandbox.stepSandboxBack,
+    sandbox.stepSandboxForward,
+  ]);
+
+  const boardFen = useMemo(() => {
+    if (!roomState) return null;
+    if (canSandbox && sandbox.isActive && sandbox.activeFen) {
+      return sandbox.activeFen;
+    }
+    return historyBaseFen;
+  }, [roomState, canSandbox, sandbox.isActive, sandbox.activeFen, historyBaseFen]);
+
   const boardLastMove = useMemo(() => {
     if (!roomState) return null;
+    if (canSandbox && sandbox.isActive) {
+      return sandbox.activeLastMove;
+    }
     if (isReviewing) {
       if (reviewPly === 0) return null;
       const m = roomState.moves[reviewPly! - 1];
       return m ? { from: m.from, to: m.to } : null;
     }
     return room.displayLastMove;
-  }, [roomState, isReviewing, reviewPly, room.displayLastMove]);
+  }, [roomState, canSandbox, sandbox.isActive, sandbox.activeLastMove, isReviewing, reviewPly, room.displayLastMove]);
 
   const material = useMemo(() => {
     if (!roomState || !boardFen) return null;
@@ -527,7 +582,7 @@ export const TableView: React.FC<TableViewProps> = ({
 
   const displayedAnnotations: AnnotationsState = useMemo(() => {
     if (roomState?.status === 'finished' && sfEnabled && sfArrows.length > 0) {
-      return { ...annotations, arrows: sfArrows };
+      return { ...annotations, arrows: [...sfArrows, ...annotations.arrows] };
     }
     return annotations;
   }, [roomState?.status, sfEnabled, sfArrows, annotations]);
@@ -786,6 +841,13 @@ export const TableView: React.FC<TableViewProps> = ({
               </div>
               <button
                 type="button"
+                className="btn btn-secondary btn-xs"
+                onClick={() => setAnnotations((prev) => undoLastAnnotation(prev))}
+              >
+                ↶ Voltar seta
+              </button>
+              <button
+                type="button"
                 className="btn btn-ghost btn-xs"
                 onClick={() => setAnnotations((prev) => clearTemporaryAnnotations(prev))}
               >
@@ -793,10 +855,10 @@ export const TableView: React.FC<TableViewProps> = ({
               </button>
               <button
                 type="button"
-                className="btn btn-ghost btn-xs"
+                className="btn btn-danger-ghost btn-xs"
                 onClick={() => setAnnotations(clearAllAnnotations())}
               >
-                Limpar tudo
+                ✕ Limpar tudo
               </button>
             </div>
           </div>
@@ -1119,7 +1181,7 @@ export const TableView: React.FC<TableViewProps> = ({
   const bottomColor: Color = orientation === 'black' ? 'b' : 'w';
 
   return (
-    <div className="table-shell">
+    <div className={`table-shell ${sandbox.isActive ? 'sandbox-table-tint' : ''}`}>
       <header className="topbar topbar-compact">
         <div className="topbar-left-tight">
           <button
@@ -1306,15 +1368,29 @@ export const TableView: React.FC<TableViewProps> = ({
             </div>
           )}
 
-          {isReviewing && (
+          {sandbox.isActive && (
+            <SandboxBanner
+              sandboxMoves={sandbox.sandboxMoves}
+              sandboxIndex={sandbox.sandboxIndex}
+              onJumpTo={sandbox.jumpToSandboxIndex}
+              onUndo={sandbox.undoSandboxMove}
+              onExit={sandbox.exitSandbox}
+            />
+          )}
+
+          {isReviewing && !sandbox.isActive && (
             <div className="review-banner">
               <span>
-                🔍 Lance {reviewPly}/{roomState.moves.length}
+                🔍 Lance {reviewPly}/{roomState.moves.length} ·{' '}
+                <small className="muted-text">mova peças para testar (não salva)</small>
               </span>
               <button
                 type="button"
                 className="btn btn-primary btn-xs"
-                onClick={() => setReviewPly(null)}
+                onClick={() => {
+                  sandbox.exitSandbox();
+                  setReviewPly(null);
+                }}
               >
                 Ao vivo
               </button>
@@ -1346,81 +1422,98 @@ export const TableView: React.FC<TableViewProps> = ({
                 fen={boardFen}
                 turn={getTurnFromFen(boardFen)}
                 orientation={orientation}
-                mySeat={mySeat}
-                isPlaying={roomState.status === 'playing'}
-                viewOnly={Boolean(isReviewing)}
+                mySeat={canSandbox ? getTurnFromFen(boardFen) : mySeat}
+                isPlaying={canSandbox ? true : roomState.status === 'playing'}
+                viewOnly={false}
                 drawMode={drawMode}
                 drawLockAll={drawLockAll}
+                sandboxMode={sandbox.isActive}
                 lastMove={boardLastMove}
                 pieceStyle={theme.pieceStyle}
                 showCoords={theme.showCoords}
                 showLegalGuides={theme.showLegalGuides}
                 annotations={displayedAnnotations}
                 selectedAnnotationColor={annotationColor}
-                premoveQueue={premoveQueue}
-                onPlayMove={handlePlayMove}
+                premoveQueue={canSandbox ? [] : premoveQueue}
+                onPlayMove={(from, to, promo) => {
+                  if (canSandbox) {
+                    sandbox.playSandboxMove(from, to, promo);
+                    return;
+                  }
+                  handlePlayMove(from, to, promo);
+                }}
                 onEnqueuePremove={handleEnqueuePremove}
                 onClearPremoves={handleClearPremoves}
                 onRightSquareClick={handleRightSquareClick}
                 onDrawArrow={handleDrawArrow}
                 onLeftBoardClick={handleLeftBoardClick}
                 onToggleArrowLock={handleToggleArrowLock}
+                onTruncateArrow={handleTruncateArrowById}
               />
             </div>
           </div>
 
           {orientation !== 'side' && renderPlayerCard(bottomColor)}
 
-          {/* Ergonomic Mobile/Touch Draw Pill (1 tap to draw markers & arrows with finger!) */}
-          {drawMode && (
-            <div className="draw-mode-pill">
-              <div className="color-dots">
-                {COLOR_OPTIONS.map((c) => (
+          {/* Prominent Arrow / Marker Control Bar (Undo + Sequence Cut Chips + Big X Clear!) */}
+          <AnnotationControlBar
+            annotations={annotations}
+            drawMode={drawMode}
+            drawLockAll={drawLockAll}
+            annotationColor={annotationColor}
+            onSelectColor={setAnnotationColor}
+            onToggleDrawLockAll={() => setDrawLockAll((v) => !v)}
+            onExitDrawMode={() => setDrawMode(false)}
+            onUndoAnnotation={() => setAnnotations((prev) => undoLastAnnotation(prev))}
+            onTruncateArrowAt={(idx) =>
+              setAnnotations((prev) => truncateArrowsFromIndex(prev, idx))
+            }
+            onClearAll={() => setAnnotations(clearAllAnnotations())}
+          />
+
+          {premoveQueue.length > 0 && !canSandbox && (
+            <div className="premove-bar-inline stack-xs">
+              <div className="row-wrap gap-xs align-center" style={{ justifyContent: 'space-between', width: '100%' }}>
+                <span className="premove-pill">
+                  ⚡ Pre-moves: {premoveQueue.length}/{MAX_PREMOVES}
+                </span>
+                <div className="row-wrap gap-xs">
                   <button
-                    key={c.id}
                     type="button"
-                    className={`color-dot-btn ${annotationColor === c.id ? 'active' : ''}`}
-                    style={{ background: c.varName }}
-                    onClick={() => setAnnotationColor(c.id)}
-                  />
+                    className="btn btn-secondary btn-xs"
+                    onClick={handleUndoPremove}
+                    title="Voltar último pre-move"
+                  >
+                    ↶ Voltar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-clear-annotations-big btn-clear-compact"
+                    onClick={handleClearPremoves}
+                    title="Cancelar todos os pre-moves"
+                  >
+                    <span className="big-x-glyph">✕</span>
+                    <span>Cancelar</span>
+                  </button>
+                </div>
+              </div>
+              <div className="annotation-chips-row">
+                {premoveQueue.map((pm, idx) => (
+                  <button
+                    key={`${pm.from}-${pm.to}-${idx}`}
+                    type="button"
+                    className="annotation-seq-chip premove-seq-chip"
+                    onClick={() => handleTruncatePremoveAt(idx)}
+                    title={`Remover pre-move ${idx + 1}' e todos acima (${idx + 1}' em diante)`}
+                  >
+                    <strong>{idx + 1}&apos;</strong>
+                    <span>
+                      {pm.from}→{pm.to}
+                    </span>
+                    <span className="annotation-chip-x">✕</span>
+                  </button>
                 ))}
               </div>
-              <button
-                type="button"
-                className={`btn btn-xs ${drawLockAll ? 'btn-primary' : 'btn-ghost'}`}
-                onClick={() => setDrawLockAll((v) => !v)}
-              >
-                🔒 {drawLockAll ? 'Travar ON' : 'Temp'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-xs"
-                onClick={() => setAnnotations(clearAllAnnotations())}
-              >
-                🧹
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary btn-xs"
-                onClick={() => setDrawMode(false)}
-              >
-                ✓ Pronto
-              </button>
-            </div>
-          )}
-
-          {premoveQueue.length > 0 && (
-            <div className="premove-bar-inline">
-              <span className="premove-pill">
-                ⚡ Pre-moves: {premoveQueue.length}/{MAX_PREMOVES}
-              </span>
-              <button
-                type="button"
-                className="btn btn-danger-ghost btn-xs"
-                onClick={handleClearPremoves}
-              >
-                Cancelar
-              </button>
             </div>
           )}
 

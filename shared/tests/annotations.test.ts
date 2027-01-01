@@ -9,6 +9,10 @@ import {
   lockPendingArrow,
   toggleArrowLockById,
   TRIPLE_CLICK_WINDOW_MS,
+  truncateArrowsFromId,
+  truncateArrowsFromIndex,
+  undoLastAnnotation,
+  undoLastArrow,
   type BoardOrientation,
 } from '../src/index.js';
 
@@ -84,20 +88,40 @@ describe('annotations', () => {
     expect(empty.arrows).toEqual([]);
   });
 
-  it('re-drawing the same arrow with the same color removes it and renumbers remaining arrows', () => {
+  it('re-drawing an arrow truncates it AND all higher-numbered arrows upwards, and supports step-back undo', () => {
     let state = createEmptyAnnotations();
     state = handleArrowDraw(state, 'e2', 'e4', 'red', 100).state;
     state = handleArrowDraw(state, 'd2', 'd4', 'blue', 200).state;
     state = handleArrowDraw(state, 'c2', 'c4', 'green', 300).state;
-    expect(state.arrows.map((a) => a.order)).toEqual([1, 2, 3]);
+    state = handleArrowDraw(state, 'g1', 'f3', 'red', 400).state;
+    expect(state.arrows.map((a) => a.order)).toEqual([1, 2, 3, 4]);
 
-    // Re-draw d2->d4 in blue -> removes it
-    state = handleArrowDraw(state, 'd2', 'd4', 'blue', 400).state;
-    expect(state.arrows).toHaveLength(2);
+    // Step back 1 arrow (undoLastArrow) removes #4 only
+    state = undoLastArrow(state);
     expect(state.arrows.map((a) => [a.from, a.to, a.order])).toEqual([
       ['e2', 'e4', 1],
-      ['c2', 'c4', 2],
+      ['d2', 'd4', 2],
+      ['c2', 'c4', 3],
     ]);
+
+    // Re-drawing #2 (d2->d4 in blue) cuts #2 AND #3 upwards!
+    state = handleArrowDraw(state, 'd2', 'd4', 'blue', 500).state;
+    expect(state.arrows).toHaveLength(1);
+    expect(state.arrows.map((a) => [a.from, a.to, a.order])).toEqual([['e2', 'e4', 1]]);
+
+    // Cutting #1 via truncateArrowsFromIndex(0) clears 1..N
+    state = handleArrowDraw(state, 'a2', 'a4', 'green', 600).state;
+    state = truncateArrowsFromId(state, state.arrows[0].id);
+    expect(state.arrows).toHaveLength(0);
+
+    // undoLastAnnotation falls back to removing the last marker when no arrows remain
+    state = handleMarkerClick(state, 'e4', 'red', 700).state;
+    state = handleMarkerClick(state, 'd5', 'blue', 800).state;
+    state = undoLastAnnotation(state);
+    expect(state.markers).toEqual([{ square: 'e4', color: 'red', locked: false }]);
+
+    // truncateArrowsFromIndex out of bounds is safe no-op
+    expect(truncateArrowsFromIndex(state, 5).arrows).toEqual([]);
   });
 
   it('computes 90-degree L-shaped knight arrows for all 8 knight jumps across all 3 orientations', () => {

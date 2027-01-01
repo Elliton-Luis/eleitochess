@@ -93,11 +93,12 @@ export const HelpModal: React.FC<HelpModalProps> = ({ onClose }) => {
                   <small>Alt=Azul · Shift=Verde</small>
                 </div>
               </div>
-              <h3>↗️ Setas em L Numeradas & Lock</h3>
+              <h3>↗️ Setas em L, Voltar & Corte 1&apos;→10&apos;</h3>
               <p>
                 <strong>Arraste com botão direito</strong> (ou use <strong>✏️ Setas</strong> no
-                celular). Cavalos fazem curva em <code>L</code> de 90°. Clique esquerdo após a seta
-                (ou no número) trava!
+                celular). Use <strong>↶ Voltar seta</strong> ou o botão grande{' '}
+                <strong>✕ Limpar</strong>. Remover a seta <code>1&apos;</code> corta todas acima
+                dela!
               </p>
             </div>
 
@@ -154,16 +155,17 @@ export const HelpModal: React.FC<HelpModalProps> = ({ onClose }) => {
                     <div className="demo-eval-fill" />
                   </div>
                   <div className="demo-sf-lines">
-                    <span className="sf-tag-green">1→2 Melhor + Resposta</span>
-                    <span className="sf-tag-red">?? Pior + Punição</span>
+                    <span className="sf-tag-green">1→2→3 Você · Rival · Você</span>
+                    <span className="sf-tag-red">?? Pior (seta vermelha)</span>
                   </div>
                 </div>
               </div>
-              <h3>🤖 Stockfish Pós-Jogo & Bot Coach</h3>
+              <h3>🤖 Stockfish 1→2→3 & Modo Teste</h3>
               <p>
-                Ao acabar a partida (ou no Histórico), navegue lance a lance vendo{' '}
-                <strong>Melhor + Próxima jogada</strong> e a <strong>Pior + Consequência</strong>.
-                No modo offline, o Bot explica cada lance!
+                No histórico ou fim de jogo, mova qualquer peça para entrar no{' '}
+                <strong>🧪 Modo Teste</strong> (o tom da tela muda e nada fica salvo). O Stockfish
+                mostra <strong>1→2→3</strong> e sempre marca o pior lance com{' '}
+                <strong>seta vermelha</strong>!
               </p>
             </div>
           </div>

@@ -18,6 +18,7 @@ interface ArrowsLayerProps {
   pendingLockArrowId: string | null;
   draftArrow: { from: string; to: string; color: AnnotationColor } | null;
   onToggleArrowLock: (arrowId: string) => void;
+  onTruncateArrow?: (arrowId: string) => void;
 }
 
 function buildArrowHeadPolygon(tip: [number, number], angleRad: number): string {
@@ -37,7 +38,14 @@ function buildArrowHeadPolygon(tip: [number, number], angleRad: number): string 
 }
 
 export const ArrowsLayer: React.FC<ArrowsLayerProps> = React.memo(
-  ({ orientation, arrows, pendingLockArrowId, draftArrow, onToggleArrowLock }) => {
+  ({
+    orientation,
+    arrows,
+    pendingLockArrowId,
+    draftArrow,
+    onToggleArrowLock,
+    onTruncateArrow,
+  }) => {
     const renderArrow = (
       key: string,
       from: string,
@@ -47,16 +55,20 @@ export const ArrowsLayer: React.FC<ArrowsLayerProps> = React.memo(
       locked?: boolean,
       isPending?: boolean,
       arrowId?: string,
-      isDraft?: boolean
+      isDraft?: boolean,
+      customLabel?: string,
+      dashed?: boolean
     ) => {
       if (from === to) return null;
       const geom = computeArrowGeometry(from, to, orientation);
       const polyPoints = geom.points.map(([x, y]) => `${x},${y}`).join(' ');
       const headPoints = buildArrowHeadPolygon(geom.tip, geom.angleRad);
       const strokeColor = ARROW_VAR[color];
+      const badgeText = customLabel ?? (order !== undefined ? String(order) : undefined);
+      const isAnalysisArrow = Boolean(arrowId?.startsWith('sf-'));
 
       return (
-        <g key={key} opacity={isDraft ? 0.58 : 0.9}>
+        <g key={key} opacity={isDraft ? 0.58 : 0.92}>
           <polyline
             points={polyPoints}
             fill="none"
@@ -64,26 +76,30 @@ export const ArrowsLayer: React.FC<ArrowsLayerProps> = React.memo(
             strokeWidth={locked ? 19 : 16}
             strokeLinecap="round"
             strokeLinejoin="round"
-            strokeDasharray={isPending ? '16 8' : undefined}
+            strokeDasharray={isPending || dashed ? '16 9' : undefined}
           />
           <polygon points={headPoints} fill={strokeColor} />
 
-          {order !== undefined && (
+          {badgeText !== undefined && (
             <g
               transform={`translate(${geom.badgePos[0]}, ${geom.badgePos[1]})`}
               style={{
-                pointerEvents: arrowId ? 'auto' : 'none',
-                cursor: arrowId ? 'pointer' : 'default',
+                pointerEvents: arrowId && !isAnalysisArrow ? 'auto' : 'none',
+                cursor: arrowId && !isAnalysisArrow ? 'pointer' : 'default',
               }}
               onPointerDown={(e) => {
-                if (e.button === 0 && arrowId) {
+                if (!arrowId || isAnalysisArrow) return;
+                if (e.button === 0) {
                   e.stopPropagation();
                   onToggleArrowLock(arrowId);
+                } else if (e.button === 2 && onTruncateArrow) {
+                  e.stopPropagation();
+                  onTruncateArrow(arrowId);
                 }
               }}
             >
               <circle
-                r={locked ? 18 : 15.5}
+                r={locked ? 18.5 : 16}
                 fill="#0f172a"
                 stroke={strokeColor}
                 strokeWidth={locked ? 4.2 : 3}
@@ -94,13 +110,13 @@ export const ArrowsLayer: React.FC<ArrowsLayerProps> = React.memo(
                 textAnchor="middle"
                 dominantBaseline="central"
                 fill="#ffffff"
-                fontSize="17"
+                fontSize={badgeText.length > 1 ? '14' : '17'}
                 fontWeight="800"
                 fontFamily="system-ui, sans-serif"
               >
-                {order}
+                {badgeText}
               </text>
-              {locked && (
+              {locked && !isAnalysisArrow && (
                 <circle cx="13" cy="-13" r="6" fill="#facc15" stroke="#18181b" strokeWidth="1.5" />
               )}
             </g>
@@ -121,7 +137,9 @@ export const ArrowsLayer: React.FC<ArrowsLayerProps> = React.memo(
             arrow.locked,
             arrow.id === pendingLockArrowId,
             arrow.id,
-            false
+            false,
+            arrow.label,
+            arrow.dashed
           )
         )}
         {draftArrow &&

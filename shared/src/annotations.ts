@@ -111,14 +111,15 @@ export function handleArrowDraw(
   if (existingIdx >= 0) {
     const existing = state.arrows[existingIdx];
     if (existing.color === color) {
-      // Toggle off and renumber
-      const remaining = state.arrows.filter((_, i) => i !== existingIdx);
+      // Truncate from this arrow upwards (removing #k removes #k..#N so sequence stays coherent)
+      const remaining = state.arrows.slice(0, existingIdx);
+      const pendingStillExists = remaining.some((a) => a.id === state.pendingLockArrowId);
       return {
         createdArrowId: null,
         state: {
           ...state,
           arrows: renumberArrows(remaining),
-          pendingLockArrowId: state.pendingLockArrowId === existing.id ? null : state.pendingLockArrowId,
+          pendingLockArrowId: pendingStillExists ? state.pendingLockArrowId : null,
         },
       };
     }
@@ -194,6 +195,54 @@ export function toggleArrowLockById(state: AnnotationsState, arrowId: string): A
     arrows: state.arrows.map((a) => (a.id === arrowId ? { ...a, locked: !a.locked } : a)),
     pendingLockArrowId: state.pendingLockArrowId === arrowId ? null : state.pendingLockArrowId,
   };
+}
+
+/**
+ * Removes arrow at `index` (0-based) AND all arrows drawn after it ("cortando para cima").
+ */
+export function truncateArrowsFromIndex(state: AnnotationsState, index: number): AnnotationsState {
+  if (index < 0 || index >= state.arrows.length) return state;
+  const remaining = renumberArrows(state.arrows.slice(0, index));
+  const pendingStillExists = remaining.some((a) => a.id === state.pendingLockArrowId);
+  return {
+    ...state,
+    arrows: remaining,
+    pendingLockArrowId: pendingStillExists ? state.pendingLockArrowId : null,
+  };
+}
+
+/**
+ * Removes the arrow with `arrowId` AND all arrows after it ("cortando para cima").
+ */
+export function truncateArrowsFromId(state: AnnotationsState, arrowId: string): AnnotationsState {
+  const idx = state.arrows.findIndex((a) => a.id === arrowId);
+  if (idx < 0) return state;
+  return truncateArrowsFromIndex(state, idx);
+}
+
+/**
+ * Steps back 1 arrow (removes the most recently drawn arrow).
+ */
+export function undoLastArrow(state: AnnotationsState): AnnotationsState {
+  if (state.arrows.length === 0) return state;
+  return truncateArrowsFromIndex(state, state.arrows.length - 1);
+}
+
+/**
+ * Steps back 1 annotation: removes the last arrow if any exist, otherwise removes the last square marker.
+ */
+export function undoLastAnnotation(state: AnnotationsState): AnnotationsState {
+  if (state.arrows.length > 0) {
+    return undoLastArrow(state);
+  }
+  if (state.markers.length > 0) {
+    return {
+      ...state,
+      markers: state.markers.slice(0, -1),
+      pendingLockArrowId: null,
+    };
+  }
+  return state;
 }
 
 /**

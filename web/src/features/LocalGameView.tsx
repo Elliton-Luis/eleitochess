@@ -15,7 +15,10 @@ import {
   resolveStartFenForMode,
   toggleArrowLockById,
   togglePlayerFlip,
+  truncateArrowsFromId,
+  truncateArrowsFromIndex,
   tryApplyMove,
+  undoLastAnnotation,
   type AnnotationColor,
   type AnnotationsState,
   type BoardArrow,
@@ -30,6 +33,9 @@ import {
 } from '@eleitochess/shared';
 import { ChessBoard } from '../board/ChessBoard.tsx';
 import { ChessPieceSvg } from '../board/pieces.tsx';
+import { AnnotationControlBar } from '../components/AnnotationControlBar.tsx';
+import { SandboxBanner } from '../components/SandboxBanner.tsx';
+import { useSandboxMoves } from '../hooks/useSandboxMoves.ts';
 import { saveMatchToHistory } from '../lib/matchHistory.ts';
 import { explainChessMove } from '../lib/moveExplainer.ts';
 import { isSfxMuted, playChessSfx, setSfxMuted } from '../lib/sound.ts';
@@ -69,12 +75,6 @@ const END_REASON_PT: Record<GameEndReason, string> = {
   'fifty-move': 'Regra dos 50 lances',
   'draw-agreement': 'Empate por acordo',
 };
-
-const COLOR_OPTIONS: Array<{ id: AnnotationColor; label: string; varName: string }> = [
-  { id: 'red', label: 'Vermelho', varName: 'var(--arrow-red, #ef4444)' },
-  { id: 'blue', label: 'Azul', varName: 'var(--arrow-blue, #3b82f6)' },
-  { id: 'green', label: 'Verde', varName: 'var(--arrow-green, #22c55e)' },
-];
 
 function positionKey(fen: string): string {
   return fen.split(' ').slice(0, 4).join(' ');
@@ -354,21 +354,68 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
   };
 
   const isReviewing = reviewPly !== null && reviewPly < moves.length;
-  const activeFen = isReviewing
+  const canSandbox = Boolean(isReviewing || !isPlaying);
+  const historyBaseFen = isReviewing
     ? reviewPly === 0
       ? config.startFen
       : moves[reviewPly! - 1]?.fenAfter ?? fen
     : fen;
 
-  const activeLastMove = isReviewing
-    ? reviewPly === 0
-      ? null
-      : moves[reviewPly! - 1]
-        ? { from: moves[reviewPly! - 1].from, to: moves[reviewPly! - 1].to }
-        : null
-    : moves.length > 0
-      ? { from: moves[moves.length - 1].from, to: moves[moves.length - 1].to }
-      : null;
+  const sandbox = useSandboxMoves(canSandbox ? historyBaseFen : null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (
+        document.activeElement instanceof HTMLInputElement ||
+        document.activeElement instanceof HTMLTextAreaElement
+      ) {
+        return;
+      }
+      if (e.key === 'Escape' && sandbox.isActive) {
+        sandbox.exitSandbox();
+        return;
+      }
+      if (moves.length === 0) return;
+      if (e.key === 'ArrowLeft') {
+        if (!sandbox.stepSandboxBack()) {
+          setReviewPly((cur) => Math.max(0, (cur ?? moves.length) - 1));
+        }
+      } else if (e.key === 'ArrowRight') {
+        if (!sandbox.stepSandboxForward()) {
+          setReviewPly((cur) => {
+            if (cur === null) return null;
+            return cur + 1 >= moves.length ? null : cur + 1;
+          });
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [
+    moves.length,
+    sandbox.isActive,
+    sandbox.exitSandbox,
+    sandbox.stepSandboxBack,
+    sandbox.stepSandboxForward,
+  ]);
+
+  const activeFen =
+    canSandbox && sandbox.isActive && sandbox.activeFen
+      ? sandbox.activeFen
+      : historyBaseFen;
+
+  const activeLastMove =
+    canSandbox && sandbox.isActive
+      ? sandbox.activeLastMove
+      : isReviewing
+        ? reviewPly === 0
+          ? null
+          : moves[reviewPly! - 1]
+            ? { from: moves[reviewPly! - 1].from, to: moves[reviewPly! - 1].to }
+            : null
+        : moves.length > 0
+          ? { from: moves[moves.length - 1].from, to: moves[moves.length - 1].to }
+          : null;
 
   const material = useMemo(
     () => computeMaterialBalance(activeFen, config.startFen),
@@ -377,7 +424,7 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
 
   const displayedAnnotations: AnnotationsState = useMemo(() => {
     if (sfEnabled && sfArrows.length > 0) {
-      return { ...annotations, arrows: sfArrows };
+      return { ...annotations, arrows: [...sfArrows, ...annotations.arrows] };
     }
     return annotations;
   }, [annotations, sfEnabled, sfArrows]);
@@ -398,12 +445,11 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
 
   const topColor: Color = orientation === 'black' ? 'w' : 'b';
   const bottomColor: Color = orientation === 'black' ? 'b' : 'w';
-  const mySeatForBoard: Color | null =
-    !isPlaying || isReviewing
-      ? null
-      : kind === 'pass-and-play'
-        ? turn
-        : humanColor;
+  const mySeatForBoard: Color | null = canSandbox
+    ? getTurnFromFen(activeFen)
+    : kind === 'pass-and-play'
+      ? turn
+      : humanColor;
 
   const renderLocalPlayerCard = (color: Color) => {
     const isTurn = isPlaying && turn === color;
@@ -450,7 +496,7 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
   const whitePct = sfEval ? evalToWhitePercent(sfEval) : 50;
 
   return (
-    <div className="table-shell">
+    <div className={`table-shell ${sandbox.isActive ? 'sandbox-table-tint' : ''}`}>
       <header className="topbar topbar-compact">
         <div className="topbar-left-tight">
           <button type="button" className="icon-btn icon-btn-sm" onClick={onGoHome} aria-label="Início">
@@ -542,6 +588,35 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
             </div>
           )}
 
+          {sandbox.isActive && (
+            <SandboxBanner
+              sandboxMoves={sandbox.sandboxMoves}
+              sandboxIndex={sandbox.sandboxIndex}
+              onJumpTo={sandbox.jumpToSandboxIndex}
+              onUndo={sandbox.undoSandboxMove}
+              onExit={sandbox.exitSandbox}
+            />
+          )}
+
+          {isReviewing && !sandbox.isActive && (
+            <div className="review-banner">
+              <span>
+                🔍 Lance {reviewPly}/{moves.length} ·{' '}
+                <small className="muted-text">mova peças para testar (não salva)</small>
+              </span>
+              <button
+                type="button"
+                className="btn btn-primary btn-xs"
+                onClick={() => {
+                  sandbox.exitSandbox();
+                  setReviewPly(null);
+                }}
+              >
+                Voltar ao atual
+              </button>
+            </div>
+          )}
+
           {orientation === 'side' ? (
             <div className="side-view-bars">
               {renderLocalPlayerCard('w')}
@@ -568,10 +643,11 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
                 turn={getTurnFromFen(activeFen)}
                 orientation={orientation}
                 mySeat={mySeatForBoard}
-                isPlaying={isPlaying}
-                viewOnly={Boolean(isReviewing || !isPlaying)}
+                isPlaying={canSandbox ? true : isPlaying}
+                viewOnly={false}
                 drawMode={drawMode}
                 drawLockAll={drawLockAll}
+                sandboxMode={sandbox.isActive}
                 lastMove={activeLastMove}
                 pieceStyle={theme.pieceStyle}
                 showCoords={theme.showCoords}
@@ -579,7 +655,13 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
                 annotations={displayedAnnotations}
                 selectedAnnotationColor={annotationColor}
                 premoveQueue={[]}
-                onPlayMove={(from, to, promo) => executeMove(from, to, promo)}
+                onPlayMove={(from, to, promo) => {
+                  if (canSandbox) {
+                    sandbox.playSandboxMove(from, to, promo);
+                    return;
+                  }
+                  executeMove(from, to, promo);
+                }}
                 onEnqueuePremove={() => undefined}
                 onClearPremoves={() => undefined}
                 onRightSquareClick={(sq, col) =>
@@ -605,49 +687,30 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
                 onToggleArrowLock={(id) =>
                   setAnnotations((prev) => toggleArrowLockById(prev, id))
                 }
+                onTruncateArrow={(id) =>
+                  setAnnotations((prev) => truncateArrowsFromId(prev, id))
+                }
               />
             </div>
           </div>
 
           {orientation !== 'side' && renderLocalPlayerCard(bottomColor)}
 
-          {/* Ergonomic Mobile/Touch Draw Pill when Draw Mode is active */}
-          {drawMode && (
-            <div className="draw-mode-pill">
-              <div className="color-dots">
-                {COLOR_OPTIONS.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    className={`color-dot-btn ${annotationColor === c.id ? 'active' : ''}`}
-                    style={{ background: c.varName }}
-                    onClick={() => setAnnotationColor(c.id)}
-                  />
-                ))}
-              </div>
-              <button
-                type="button"
-                className={`btn btn-xs ${drawLockAll ? 'btn-primary' : 'btn-ghost'}`}
-                onClick={() => setDrawLockAll((v) => !v)}
-              >
-                🔒 {drawLockAll ? 'Travar ON' : 'Temp'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-xs"
-                onClick={() => setAnnotations(clearAllAnnotations())}
-              >
-                🧹
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary btn-xs"
-                onClick={() => setDrawMode(false)}
-              >
-                ✓ Pronto
-              </button>
-            </div>
-          )}
+          {/* Prominent Arrow / Marker Control Bar (Undo + Cut-Upwards Chips + Big Red X!) */}
+          <AnnotationControlBar
+            annotations={annotations}
+            drawMode={drawMode}
+            drawLockAll={drawLockAll}
+            annotationColor={annotationColor}
+            onSelectColor={setAnnotationColor}
+            onToggleDrawLockAll={() => setDrawLockAll((v) => !v)}
+            onExitDrawMode={() => setDrawMode(false)}
+            onUndoAnnotation={() => setAnnotations((prev) => undoLastAnnotation(prev))}
+            onTruncateArrowAt={(idx) =>
+              setAnnotations((prev) => truncateArrowsFromIndex(prev, idx))
+            }
+            onClearAll={() => setAnnotations(clearAllAnnotations())}
+          />
 
           {/* Compact Bottom Bar for Offline Play */}
           <div className="board-toolbar panel-card">

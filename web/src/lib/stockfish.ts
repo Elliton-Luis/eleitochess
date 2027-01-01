@@ -15,10 +15,12 @@ export interface StockfishEvaluation {
   cp: number | null;
   /** Forced mate in N moves from White's perspective */
   mate: number | null;
-  /** Best move UCI e.g. "g1f3" */
+  /** 1. Best move UCI for side-to-move (e.g. "g1f3") */
   bestMove: string | null;
-  /** Expected next reply by opponent e.g. "b8c6" */
+  /** 2. Expected opponent reply UCI (e.g. "b8c6") */
   nextReply: string | null;
+  /** 3. Side-to-move's follow-up move after opponent's reply (e.g. "f1b5") */
+  followUpMove: string | null;
   pv: string[];
   /** Worst legal move (blunder) + opponent's punishing consequence! */
   worstMove: string | null;
@@ -78,6 +80,7 @@ export class StockfishAnalyzer {
     mate: null,
     bestMove: null,
     nextReply: null,
+    followUpMove: null,
     pv: [],
     worstMove: null,
     worstReply: null,
@@ -123,6 +126,7 @@ export class StockfishAnalyzer {
       mate: null,
       bestMove: null,
       nextReply: null,
+      followUpMove: null,
       pv: [],
       worstMove: null,
       worstReply: null,
@@ -208,14 +212,25 @@ export class StockfishAnalyzer {
       const pv = pvMatch ? pvMatch[1].trim().split(/\s+/).slice(0, 6) : [];
 
       if (this.phase === 'deep-best' || this.phase === 'bot') {
+        const sameBest = pv[0] && pv[0] === this.latest.bestMove;
+        const resolvedPv =
+          pv.length >= 3 || !sameBest
+            ? pv.length > 0
+              ? pv
+              : this.latest.pv
+            : this.latest.pv.length > pv.length
+              ? this.latest.pv
+              : pv;
+
         this.latest = {
           ...this.latest,
           depth,
           cp: whiteCp,
           mate: whiteMate,
-          bestMove: pv[0] ?? this.latest.bestMove,
-          nextReply: pv[1] ?? this.latest.nextReply,
-          pv: pv.length > 0 ? pv : this.latest.pv,
+          bestMove: resolvedPv[0] ?? this.latest.bestMove,
+          nextReply: resolvedPv[1] ?? null,
+          followUpMove: resolvedPv[2] ?? null,
+          pv: resolvedPv,
           thinking: true,
         };
         if (this.phase === 'deep-best') {
@@ -234,6 +249,26 @@ export class StockfishAnalyzer {
           moverScore,
           pv,
         });
+        // Stream worst move live as MultiPV lines arrive so the RED arrow shows immediately!
+        if (this.linesByMove.size >= 2) {
+          let worst: StockfishLine | null = null;
+          for (const c of this.linesByMove.values()) {
+            if (c.pv[0] === this.latest.bestMove) continue;
+            if (!worst || c.moverScore < worst.moverScore) {
+              worst = c;
+            }
+          }
+          if (worst && worst.pv[0] !== this.latest.worstMove) {
+            this.latest = {
+              ...this.latest,
+              worstMove: worst.pv[0],
+              worstReply: worst.pv[1] ?? null,
+              worstCp: worst.cp,
+              worstMate: worst.mate,
+            };
+            this.onEvalUpdate?.({ ...this.latest });
+          }
+        }
       }
       return;
     }
@@ -268,12 +303,12 @@ export class StockfishAnalyzer {
           bestMove: bm && bm !== '(none)' ? bm : this.latest.bestMove,
         };
         if (this.shouldScanWorst && this.worker && bm && bm !== '(none)') {
-          // Kick off fast MultiPV scan (depth 5) to identify the worst legal move + opponent's punishment!
+          // Kick off fast MultiPV scan (depth 4) to identify the worst legal move + opponent's punishment!
           this.phase = 'deep-worst';
           this.linesByMove.clear();
-          this.worker.postMessage('setoption name MultiPV value 30');
+          this.worker.postMessage('setoption name MultiPV value 40');
           this.worker.postMessage(`position fen ${this.activeFen}`);
-          this.worker.postMessage('go depth 5');
+          this.worker.postMessage('go depth 4');
           this.onEvalUpdate?.({ ...this.latest });
         } else {
           this.phase = 'idle';

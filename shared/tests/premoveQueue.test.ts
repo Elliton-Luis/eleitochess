@@ -6,7 +6,9 @@ import {
   enqueuePremove,
   getPremoveTargetsFromSquare,
   MAX_PREMOVES,
+  truncatePremovesFrom,
   tryApplyMove,
+  undoLastPremove,
   type PremoveItem,
 } from '../src/index.js';
 
@@ -107,5 +109,31 @@ describe('premoveQueue', () => {
     expect(consumed2.cancelled).toBe(true);
     expect(consumed2.nextMove).toBeNull();
     expect(consumed2.remainingQueue).toEqual([]);
+  });
+
+  it('truncates premoves upwards when removing an earlier index (removing 1 removes 1..10) and supports undo', () => {
+    const fen = '4k3/8/8/8/8/8/8/R3K3 b - - 0 1';
+    let queue: PremoveItem[] = [];
+    const path = ['a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'b7', 'c7', 'd7', 'e7'];
+    let from = 'a1';
+    for (const to of path) {
+      queue = enqueuePremove(queue, fen, 'w', { from, to }).queue;
+      from = to;
+    }
+    expect(queue).toHaveLength(10);
+
+    // Undo last premove (10') -> leaves 9
+    const afterUndo = undoLastPremove(queue);
+    expect(afterUndo).toHaveLength(9);
+    expect(afterUndo[8].to).toBe('d7');
+
+    // Truncate from index 3 (4') -> keeps 1', 2', 3' only
+    const afterCut4 = truncatePremovesFrom(queue, 3);
+    expect(afterCut4).toHaveLength(3);
+    expect(afterCut4.map((p) => p.to)).toEqual(['a2', 'a3', 'a4']);
+
+    // Truncate from index 0 (1') -> removes 1' through 10' completely!
+    const afterCut1 = truncatePremovesFrom(queue, 0);
+    expect(afterCut1).toHaveLength(0);
   });
 });

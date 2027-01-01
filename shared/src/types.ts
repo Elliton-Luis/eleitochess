@@ -206,6 +206,10 @@ export interface BoardArrow {
   locked: boolean;
   /** 1-based visual order so the player remembers calculation sequence */
   order: number;
+  /** Optional custom badge text (e.g. '??' for Stockfish blunder or '!' for punishment) */
+  label?: string;
+  /** Optional dashed shaft style (e.g. opponent follow-up / punishment arrows) */
+  dashed?: boolean;
 }
 
 export interface PremoveItem {

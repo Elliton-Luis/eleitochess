@@ -24,7 +24,7 @@ export const StockfishPanel: React.FC<StockfishPanelProps> = ({
   onEvalChange,
 }) => {
   const [ev, setEv] = useState<StockfishEvaluation | null>(null);
-  const [viewMode, setViewMode] = useState<'best' | 'worst'>('best');
+  const [viewMode, setViewMode] = useState<'all' | 'worst'>('all');
   const sfRef = useRef<StockfishAnalyzer | null>(null);
 
   useEffect(() => {
@@ -44,13 +44,15 @@ export const StockfishPanel: React.FC<StockfishPanelProps> = ({
     if (!sfRef.current) {
       sfRef.current = new StockfishAnalyzer();
     }
-    sfRef.current.analyze(fen, 13, (next) => setEv(next), true);
+    sfRef.current.analyze(fen, 10, (next) => setEv(next), true);
   }, [enabled, fen]);
 
   const parsed = useMemo(() => {
     if (!ev) return null;
     const bestSan = uciToSan(fen, ev.bestMove);
     let replySan: string | null = null;
+    let followUpSan: string | null = null;
+
     if (ev.bestMove && ev.nextReply) {
       const afterBest = tryApplyMove(
         fen,
@@ -60,6 +62,17 @@ export const StockfishPanel: React.FC<StockfishPanelProps> = ({
       );
       if (afterBest) {
         replySan = uciToSan(afterBest.fenAfter, ev.nextReply);
+        if (ev.followUpMove) {
+          const afterReply = tryApplyMove(
+            afterBest.fenAfter,
+            ev.nextReply.slice(0, 2),
+            ev.nextReply.slice(2, 4),
+            ev.nextReply[4] as 'q' | 'r' | 'b' | 'n' | undefined
+          );
+          if (afterReply) {
+            followUpSan = uciToSan(afterReply.fenAfter, ev.followUpMove);
+          }
+        }
       }
     }
 
@@ -77,7 +90,7 @@ export const StockfishPanel: React.FC<StockfishPanelProps> = ({
       }
     }
 
-    return { bestSan, replySan, worstSan, worstReplySan };
+    return { bestSan, replySan, followUpSan, worstSan, worstReplySan };
   }, [fen, ev]);
 
   useEffect(() => {
@@ -86,7 +99,21 @@ export const StockfishPanel: React.FC<StockfishPanelProps> = ({
       return;
     }
     const arrows: BoardArrow[] = [];
-    if (viewMode === 'best') {
+
+    if (viewMode === 'all') {
+      // ALWAYS show worst move as a vivid RED arrow ("??")!
+      if (ev.worstMove && ev.worstMove.length >= 4) {
+        arrows.push({
+          id: 'sf-worst-always',
+          from: ev.worstMove.slice(0, 2),
+          to: ev.worstMove.slice(2, 4),
+          color: 'red',
+          locked: true,
+          order: 0,
+          label: '??',
+        });
+      }
+      // 1. Meu melhor lance (verde)
       if (ev.bestMove && ev.bestMove.length >= 4) {
         arrows.push({
           id: 'sf-best-1',
@@ -95,8 +122,10 @@ export const StockfishPanel: React.FC<StockfishPanelProps> = ({
           color: 'green',
           locked: true,
           order: 1,
+          label: '1',
         });
       }
+      // 2. Resposta do adversário (azul tracejada)
       if (ev.nextReply && ev.nextReply.length >= 4) {
         arrows.push({
           id: 'sf-reply-2',
@@ -105,9 +134,24 @@ export const StockfishPanel: React.FC<StockfishPanelProps> = ({
           color: 'blue',
           locked: true,
           order: 2,
+          label: '2',
+          dashed: true,
+        });
+      }
+      // 3. Meu próximo lance de novo (verde)
+      if (ev.followUpMove && ev.followUpMove.length >= 4) {
+        arrows.push({
+          id: 'sf-followup-3',
+          from: ev.followUpMove.slice(0, 2),
+          to: ev.followUpMove.slice(2, 4),
+          color: 'green',
+          locked: true,
+          order: 3,
+          label: '3',
         });
       }
     } else {
+      // Focused Worst + Opponent Punishment view
       if (ev.worstMove && ev.worstMove.length >= 4) {
         arrows.push({
           id: 'sf-worst-1',
@@ -116,6 +160,7 @@ export const StockfishPanel: React.FC<StockfishPanelProps> = ({
           color: 'red',
           locked: true,
           order: 1,
+          label: '??',
         });
       }
       if (ev.worstReply && ev.worstReply.length >= 4) {
@@ -126,6 +171,8 @@ export const StockfishPanel: React.FC<StockfishPanelProps> = ({
           color: 'blue',
           locked: true,
           order: 2,
+          label: '!',
+          dashed: true,
         });
       }
     }
@@ -147,10 +194,10 @@ export const StockfishPanel: React.FC<StockfishPanelProps> = ({
           <div className="segmented">
             <button
               type="button"
-              className={viewMode === 'best' ? 'active' : ''}
-              onClick={() => setViewMode('best')}
+              className={viewMode === 'all' ? 'active' : ''}
+              onClick={() => setViewMode('all')}
             >
-              🟢 Melhor + Próx.
+              ⚡ 1→2→3 + 🔴 Pior
             </button>
             <button
               type="button"
@@ -166,17 +213,32 @@ export const StockfishPanel: React.FC<StockfishPanelProps> = ({
       {enabled && ev && parsed && (
         <div className="sf-insights stack-xs">
           <div className="sf-insight-row sf-best-row">
-            <span className="sf-tag-green">1→2</span>
-            <div>
-              <strong>Melhor: {parsed.bestSan ?? '...'}</strong>{' '}
-              <span className="mono badge-subtle">{formatEvalScore(ev.cp, ev.mate)}</span>
-              {parsed.replySan && (
-                <span className="muted-text">
-                  {' '}
-                  → Próxima resposta: <strong>{parsed.replySan}</strong>
+            <span className="sf-tag-green">1→2→3</span>
+            <div className="sf-seq-text">
+              <div className="sf-seq-steps">
+                <span>
+                  <b className="sf-step-you">1. Você:</b>{' '}
+                  <strong>{parsed.bestSan ?? '...'}</strong>
                 </span>
-              )}
-              <small className="muted-text"> (prof. {ev.depth})</small>
+                {parsed.replySan && (
+                  <span>
+                    {' '}
+                    → <b className="sf-step-opp">2. Rival:</b>{' '}
+                    <strong>{parsed.replySan}</strong>
+                  </span>
+                )}
+                {parsed.followUpSan && (
+                  <span>
+                    {' '}
+                    → <b className="sf-step-you">3. Você:</b>{' '}
+                    <strong>{parsed.followUpSan}</strong>
+                  </span>
+                )}
+              </div>
+              <div className="sf-seq-meta">
+                <span className="mono badge-subtle">{formatEvalScore(ev.cp, ev.mate)}</span>
+                <small className="muted-text">prof. {ev.depth}</small>
+              </div>
             </div>
           </div>
 
@@ -184,14 +246,14 @@ export const StockfishPanel: React.FC<StockfishPanelProps> = ({
             <div className="sf-insight-row sf-worst-row">
               <span className="sf-tag-red">??</span>
               <div>
-                <strong>Pior lance: {parsed.worstSan}</strong>{' '}
+                <strong>Pior lance (seta vermelha): {parsed.worstSan}</strong>{' '}
                 <span className="mono badge-subtle">
                   {formatEvalScore(ev.worstCp, ev.worstMate)}
                 </span>
                 {parsed.worstReplySan && (
                   <span className="muted-text">
                     {' '}
-                    → Consequência: adversário joga <strong>{parsed.worstReplySan}</strong>!
+                    → Consequência: rival pune com <strong>{parsed.worstReplySan}</strong>!
                   </span>
                 )}
               </div>

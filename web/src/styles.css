@@ -2550,3 +2550,302 @@ select option {
     max-width: 200px;
   }
 }
+
+/* ===== Prominent Annotation / Arrow / Premove Controls (Big X + Undo + Upward Cut Chips) ===== */
+.annotation-control-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: #14171f;
+  color: #f8fafc;
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.annotation-bar-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.annotation-draw-tools,
+.annotation-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.annotation-undo-btn {
+  min-height: 38px;
+  padding: 7px 13px !important;
+  font-weight: 800;
+}
+
+.btn-clear-annotations-big {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 2px solid #fca5a5;
+  background: linear-gradient(135deg, #dc2626, #b91c1c);
+  color: #ffffff;
+  font-size: 0.9rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(220, 38, 38, 0.45);
+  transition: transform 0.12s ease, filter 0.12s ease, box-shadow 0.12s ease;
+}
+
+.btn-clear-annotations-big:hover {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(239, 68, 68, 0.6);
+}
+
+.btn-clear-annotations-big:active {
+  transform: scale(0.97);
+}
+
+.btn-clear-annotations-big.btn-clear-compact {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: 0.8rem;
+}
+
+.big-x-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  font-size: 1.05rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.btn-clear-compact .big-x-glyph {
+  width: 19px;
+  height: 19px;
+  font-size: 0.85rem;
+}
+
+.annotation-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.annotation-seq-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: #1e2330;
+  color: #f8fafc;
+  font-size: 0.78rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.annotation-seq-chip:hover {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: #f87171;
+}
+
+.premove-seq-chip {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+.annotation-chip-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.annotation-chip-lock {
+  font-size: 0.72rem;
+}
+
+.annotation-chip-x {
+  color: #fca5a5;
+  font-weight: 900;
+  margin-left: 2px;
+}
+
+.annotation-marker-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.18);
+  color: #e2e8f0;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+/* ===== Modo Teste (Sandbox Simulation in History/Replay — Unmistakable Screen Tone Shift) ===== */
+.table-shell {
+  transition: background 0.28s ease;
+}
+
+.sandbox-table-tint {
+  background:
+    radial-gradient(circle at 20% 10%, rgba(245, 158, 11, 0.24), transparent 52%),
+    radial-gradient(circle at 85% 90%, rgba(168, 85, 247, 0.24), transparent 55%),
+    linear-gradient(160deg, #271b0d 0%, #1d1428 55%, #161020 100%) !important;
+  box-shadow: inset 0 0 0 3px rgba(245, 158, 11, 0.55);
+}
+
+.sandbox-backdrop-tint {
+  background: rgba(48, 26, 8, 0.76) !important;
+  backdrop-filter: blur(6px) sepia(0.28) hue-rotate(-8deg);
+}
+
+.sandbox-mode-surface {
+  background: linear-gradient(165deg, #231910 0%, #1b1426 100%) !important;
+  border: 2px solid #f59e0b !important;
+  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.22), 0 24px 60px rgba(0, 0, 0, 0.7) !important;
+}
+
+.is-sandbox-board {
+  box-shadow: 0 0 0 3.5px #f59e0b, 0 0 28px rgba(245, 158, 11, 0.42);
+  border-radius: var(--board-radius);
+}
+
+.sandbox-test-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 13px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.24), rgba(168, 85, 247, 0.22));
+  border: 1.5px solid #f59e0b;
+  color: #fef3c7;
+}
+
+.sandbox-banner-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sandbox-badge-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sandbox-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #181004;
+  font-size: 0.76rem;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+}
+
+.sandbox-subtext {
+  font-size: 0.82rem;
+  color: #fde68a;
+}
+
+.btn-sandbox-exit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1.5px solid #fbbf24;
+  background: #2b1d09;
+  color: #fef3c7;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.btn-sandbox-exit:hover {
+  background: #f59e0b;
+  color: #181004;
+}
+
+.sandbox-moves-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.sandbox-move-chip {
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  background: rgba(24, 16, 4, 0.55);
+  color: #fef3c7;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.sandbox-move-chip.active {
+  background: #f59e0b;
+  color: #181004;
+  font-weight: 900;
+}
+
+.sandbox-hint-strip {
+  padding: 7px 11px;
+  border-radius: var(--radius-sm);
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px dashed rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+  font-size: 0.8rem;
+}
+
+/* ===== Stockfish 3-Ply Sequence (1->2->3) ===== */
+.sf-seq-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sf-seq-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.85rem;
+}
+
+.sf-step-you {
+  color: #4ade80;
+}
+
+.sf-step-opp {
+  color: #60a5fa;
+}
+
+.sf-seq-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

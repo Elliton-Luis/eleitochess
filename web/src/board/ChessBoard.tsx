@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildGhostBoardPieces,
   getBoardPieces,
@@ -38,6 +38,8 @@ interface ChessBoardProps {
   /** Ergonomic touch/click drawing mode (great on phones: tap=mark, drag=arrow, no accidental moves!) */
   drawMode?: boolean;
   drawLockAll?: boolean;
+  /** Visual test/simulation sandbox mode (distinct border/glow) */
+  sandboxMode?: boolean;
   lastMove?: { from: string; to: string } | null;
   pieceStyle: PieceStyle;
   showCoords?: boolean;
@@ -57,6 +59,7 @@ interface ChessBoardProps {
   ) => void;
   onLeftBoardClick: () => boolean;
   onToggleArrowLock: (arrowId: string) => void;
+  onTruncateArrow?: (arrowId: string) => void;
 }
 
 const PROMO_OPTIONS: PromotionPiece[] = ['q', 'r', 'b', 'n'];
@@ -70,6 +73,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   viewOnly = false,
   drawMode = false,
   drawLockAll = false,
+  sandboxMode = false,
   lastMove,
   pieceStyle,
   showCoords = true,
@@ -84,6 +88,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   onDrawArrow,
   onLeftBoardClick,
   onToggleArrowLock,
+  onTruncateArrow,
 }) => {
   const boardRef = useRef<HTMLDivElement | null>(null);
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
@@ -92,6 +97,11 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
     to: string;
     isPremove: boolean;
   } | null>(null);
+
+  useEffect(() => {
+    setSelectedSquare(null);
+    setPendingPromo(null);
+  }, [fen]);
 
   const [dragging, setDragging] = useState<{
     from: string;
@@ -357,7 +367,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   return (
     <div
       ref={boardRef}
-      className="chess-board-root"
+      className={`chess-board-root ${sandboxMode ? 'is-sandbox-board' : ''}`}
       onContextMenu={(e) => e.preventDefault()}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -440,6 +450,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
         pendingLockArrowId={annotations.pendingLockArrowId}
         draftArrow={draftArrow}
         onToggleArrowLock={onToggleArrowLock}
+        onTruncateArrow={onTruncateArrow}
       />
 
       {pendingPromo && promoPos && mySeat && (
