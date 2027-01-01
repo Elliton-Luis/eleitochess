@@ -292,7 +292,9 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
       };
 
       ws.onerror = () => {
-        ws.close();
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.close();
+        }
       };
     };
 
@@ -302,9 +304,12 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
       disposed = true;
       if (retryTimer !== null) window.clearTimeout(retryTimer);
       if (pingTimer !== null) window.clearInterval(pingTimer);
-      if (wsRef.current) {
-        wsRef.current.close();
-        wsRef.current = null;
+      const sock = wsRef.current;
+      wsRef.current = null;
+      // Avoid closing while CONNECTING so Firefox never logs spurious handshake failure warnings;
+      // onopen checks `if (disposed) { ws.close(); return; }`.
+      if (sock && sock.readyState === WebSocket.OPEN) {
+        sock.close();
       }
     };
   }, [roomId, sendJoin]);

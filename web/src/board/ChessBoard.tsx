@@ -35,6 +35,9 @@ interface ChessBoardProps {
   mySeat: Color | null;
   isPlaying: boolean;
   viewOnly?: boolean;
+  /** Ergonomic touch/click drawing mode (great on phones: tap=mark, drag=arrow, no accidental moves!) */
+  drawMode?: boolean;
+  drawLockAll?: boolean;
   lastMove?: { from: string; to: string } | null;
   pieceStyle: PieceStyle;
   showCoords?: boolean;
@@ -65,6 +68,8 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   mySeat,
   isPlaying,
   viewOnly = false,
+  drawMode = false,
+  drawLockAll = false,
   lastMove,
   pieceStyle,
   showCoords = true,
@@ -216,6 +221,20 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
       return;
     }
 
+    // Ergonomic Mobile/Touch Draw Mode: left click or touch draws markers & arrows directly!
+    if (drawMode && e.button === 0) {
+      e.preventDefault();
+      rightDragRef.current = {
+        from: sq,
+        color: selectedAnnotationColor,
+        lockImmediately: drawLockAll,
+      };
+      setDraftArrow({ from: sq, to: sq, color: selectedAnnotationColor });
+      setSelectedSquare(null);
+      (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+      return;
+    }
+
     if (e.button !== 0) return;
 
     const lockedPending = onLeftBoardClick();
@@ -280,14 +299,14 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button === 2 && rightDragRef.current) {
+    if ((e.button === 2 || (drawMode && e.button === 0)) && rightDragRef.current) {
       const sq = pointToSquare(e.clientX, e.clientY) ?? rightDragRef.current.from;
       const { from, color, lockImmediately } = rightDragRef.current;
       rightDragRef.current = null;
       setDraftArrow(null);
 
       if (from === sq) {
-        if (premoveQueue.length > 0 && !viewOnly) {
+        if (!drawMode && premoveQueue.length > 0 && !viewOnly) {
           onClearPremoves();
           return;
         }

@@ -948,6 +948,254 @@ textarea {
   .live-preview-box { flex-direction: column; text-align: center; }
 }
 
+/* ============================================================
+   DRAMATIC APPLE LIQUID GLASS (MONOCHROME B&W FROSTED UI)
+   ============================================================ */
+[data-ui-glass='on'] body,
+[data-ui-glass='on'] #root {
+  background:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(255, 255, 255, 0.14), transparent 60%),
+    radial-gradient(ellipse 60% 45% at 85% 95%, rgba(255, 255, 255, 0.08), transparent 60%),
+    #030305;
+}
+
+[data-ui-glass='on'] .panel-card,
+[data-ui-glass='on'] .modal-card,
+[data-ui-glass='on'] .player-bar,
+[data-ui-glass='on'] .topbar,
+[data-ui-glass='on'] .sidebar-tabs,
+[data-ui-glass='on'] .mobile-action-dock,
+[data-ui-glass='on'] .bottom-sheet,
+[data-ui-glass='on'] .dropdown-menu {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.095) 0%,
+    rgba(255, 255, 255, 0.03) 100%
+  ) !important;
+  backdrop-filter: blur(26px) saturate(160%);
+  -webkit-backdrop-filter: blur(26px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 20px 48px rgba(0, 0, 0, 0.65);
+}
+
+[data-ui-glass='on'] .board-frame,
+[data-ui-glass='on'] .live-preview-board {
+  border: 1.5px solid rgba(255, 255, 255, 0.28) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    0 26px 64px rgba(0, 0, 0, 0.85),
+    0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+[data-board-texture='glass'] .sq-light {
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.18) 55%, rgba(255, 255, 255, 0.32) 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  color: rgba(10, 10, 14, 0.82);
+}
+
+[data-board-texture='glass'] .sq-dark {
+  background:
+    linear-gradient(135deg, rgba(24, 24, 30, 0.92) 0%, rgba(6, 6, 9, 0.96) 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.piece-glass-svg {
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.65)) drop-shadow(0 0 4px rgba(255, 255, 255, 0.22)) !important;
+}
+
+/* Clean Symmetrical Clock Pills (No Checkboxes!) */
+.clock-config-clean {
+  display: flex;
+  flex-direction: column;
+}
+
+.clock-section {
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--bg-page) 70%, transparent);
+  border: 1px solid var(--border-card);
+}
+
+.pill-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 10px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border-card);
+  background: var(--bg-card);
+  cursor: pointer;
+  font-size: 0.88rem;
+  transition: border-color 0.14s, background 0.14s, transform 0.1s;
+}
+
+.pill-choice small {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.pill-choice:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-card));
+}
+
+.pill-choice.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, var(--bg-card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.pill-choice-row {
+  flex-direction: row;
+  padding: 9px 12px;
+}
+
+.pill-choice-sm {
+  padding: 8px 6px;
+  font-size: 0.8rem;
+}
+
+.inc-pill-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+
+.inline-custom-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  border: 1px solid var(--border-card);
+}
+
+/* Offline Entry Cards on Home */
+.offline-entry-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.12s;
+}
+
+.offline-entry-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.offline-entry-card strong {
+  display: block;
+  font-size: 0.9rem;
+}
+
+.offline-entry-card small {
+  display: block;
+  font-size: 0.74rem;
+}
+
+.offline-icon {
+  font-size: 1.55rem;
+  flex-shrink: 0;
+}
+
+/* Bot Coach Explanation Bubble */
+.bot-coach-bubble {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-card));
+  border: 1px solid color-mix(in srgb, var(--accent) 48%, var(--border-card));
+}
+
+.bot-coach-icon {
+  font-size: 1.35rem;
+  line-height: 1.1;
+}
+
+.bot-coach-text {
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* Board + Eval Bar Side-by-Side Row */
+.board-stage-eval-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+}
+
+/* Ergonomic Mobile/Touch Draw Pill */
+.draw-mode-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 999px;
+  background: var(--bg-card);
+  border: 1.5px solid var(--accent);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* Deep Stockfish Panel (Best + Next Reply + Worst + Punishment) */
+.sf-deep-card {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-page);
+  border: 1px solid var(--border-card);
+}
+
+.sf-insights {
+  padding-top: 4px;
+  border-top: 1px solid var(--border-card);
+}
+
+.sf-insight-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.sf-tag-green,
+.sf-tag-red {
+  font-size: 0.7rem;
+  font-weight: 900;
+  padding: 2px 6px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.sf-tag-green {
+  background: rgba(34, 197, 94, 0.2);
+  color: #4ade80;
+}
+
+.sf-tag-red {
+  background: rgba(239, 68, 68, 0.2);
+  color: #f87171;
+}
+
+@media (max-width: 640px) {
+  .inc-pill-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
 .side-view-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center; }
 .side-vs-pill { font-size: 0.78rem; font-weight: 800; color: var(--text-muted); }
 .is-side-card { padding: 8px 10px; }

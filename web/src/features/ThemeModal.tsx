@@ -42,6 +42,7 @@ const COLOR_FIELDS: Array<{ key: keyof EleitoTheme; label: string }> = [
 
 const TEXTURES: Array<{ id: BoardTexture; label: string }> = [
   { id: 'matte', label: 'Fosco' },
+  { id: 'glass', label: '🧊 Vidro Apple' },
   { id: 'wood', label: '🪵 Madeira' },
   { id: 'stone', label: '🪨 Pedra/Mármore' },
   { id: 'medieval', label: '🏰 Medieval' },
@@ -301,7 +302,7 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
           {tab === 'pieces' && (
             <>
               <div className="section-block stack-sm">
-                <h3>9 Modelos de Peças (3D, Medieval, Madeira, Torneio, Pixel...)</h3>
+                <h3>10 Modelos de Peças (Vidro, 3D, Medieval, Madeira, Torneio, Pixel...)</h3>
                 <div className="skin-grid-9">
                   {PIECE_SKINS.map((skin) => (
                     <button

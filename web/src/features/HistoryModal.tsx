@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   createEmptyAnnotations,
   formatRoomCodeDisplay,
   getTurnFromFen,
   type AnnotationsState,
+  type BoardArrow,
   type BoardOrientation,
   type GameEndReason,
 } from '@eleitochess/shared';
@@ -18,10 +19,10 @@ import {
 import {
   evalToWhitePercent,
   formatEvalScore,
-  StockfishAnalyzer,
   type StockfishEvaluation,
 } from '../lib/stockfish.ts';
 import type { EleitoTheme } from '../lib/themes.ts';
+import { StockfishPanel } from './StockfishPanel.tsx';
 
 interface HistoryModalProps {
   theme: EleitoTheme;
@@ -60,17 +61,9 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
   const [copiedMsg, setCopiedMsg] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
 
-  // Lazy-loaded Stockfish engine (ONLY active when user clicks "Analisar com Stockfish")
   const [sfEnabled, setSfEnabled] = useState(false);
   const [sfEval, setSfEval] = useState<StockfishEvaluation | null>(null);
-  const sfRef = useRef<StockfishAnalyzer | null>(null);
-
-  useEffect(() => {
-    return () => {
-      sfRef.current?.dispose();
-      sfRef.current = null;
-    };
-  }, []);
+  const [sfArrows, setSfArrows] = useState<BoardArrow[]>([]);
 
   const selected = useMemo(
     () => matches.find((m) => m.id === selectedId) ?? matches[0] ?? null,
@@ -118,32 +111,10 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
       : selected.moves[plyIdx - 1]?.fenAfter ?? selected.startFen
     : null;
 
-  // Trigger Stockfish analysis ONLY when enabled in Replay
-  useEffect(() => {
-    if (!sfEnabled || !currentFen) {
-      sfRef.current?.stop();
-      setSfEval(null);
-      return;
-    }
-    if (!sfRef.current) {
-      sfRef.current = new StockfishAnalyzer();
-    }
-    sfRef.current.analyze(currentFen, 14, (ev) => setSfEval(ev));
-  }, [sfEnabled, currentFen]);
-
-  const bestMoveAnnotations: AnnotationsState = useMemo(() => {
-    if (!sfEnabled || !sfEval?.bestMove || sfEval.bestMove.length < 4) {
-      return EMPTY_ANNOTATIONS;
-    }
-    const from = sfEval.bestMove.slice(0, 2);
-    const to = sfEval.bestMove.slice(2, 4);
-    return {
-      markers: [],
-      arrows: [{ id: 'sf-best', from, to, color: 'green', locked: true, order: 1 }],
-      markerClickHistory: {},
-      pendingLockArrowId: null,
-    };
-  }, [sfEnabled, sfEval?.bestMove]);
+  const boardAnnotations: AnnotationsState = useMemo(() => {
+    if (!sfEnabled || sfArrows.length === 0) return EMPTY_ANNOTATIONS;
+    return { ...EMPTY_ANNOTATIONS, arrows: sfArrows };
+  }, [sfEnabled, sfArrows]);
 
   const currentLastMove =
     selected && plyIdx > 0
@@ -206,8 +177,8 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
               <span className="empty-icon">♟️</span>
               <strong>Nenhuma partida concluída neste navegador ainda.</strong>
               <p className="muted-text text-sm">
-                Assim que uma partida terminar, ela aparecerá aqui com replay lance a lance,
-                exportação PGN/FEN e análise opcional com Stockfish 100% no seu navegador.
+                Assim que uma partida terminar, ela aparecerá aqui com replay lance a lance e
+                análise profunda do Stockfish (melhor lance + resposta + pior lance e punição).
               </p>
             </div>
           ) : (
@@ -264,17 +235,11 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                 <div className="history-replay stack-sm">
                   <div className="replay-stage-with-eval">
                     {sfEnabled && (
-                      <div
-                        className="eval-bar-vertical"
-                        title={`Stockfish: ${sfEval ? formatEvalScore(sfEval) : '...'}`}
-                      >
-                        <div
-                          className="eval-bar-black"
-                          style={{ height: `${100 - whitePct}%` }}
-                        />
+                      <div className="eval-bar-vertical">
+                        <div className="eval-bar-black" style={{ height: `${100 - whitePct}%` }} />
                         <div className="eval-bar-white" style={{ height: `${whitePct}%` }} />
                         <span className="eval-bar-score">
-                          {sfEval ? formatEvalScore(sfEval) : '...'}
+                          {sfEval ? formatEvalScore(sfEval.cp, sfEval.mate) : '...'}
                         </span>
                       </div>
                     )}
@@ -291,7 +256,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                         pieceStyle={theme.pieceStyle}
                         showCoords={theme.showCoords}
                         showLegalGuides={false}
-                        annotations={bestMoveAnnotations}
+                        annotations={boardAnnotations}
                         selectedAnnotationColor="green"
                         premoveQueue={[]}
                         onPlayMove={NOOP}
@@ -305,22 +270,15 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Stockfish Analysis Strip */}
-                  <div className="stockfish-strip">
-                    <button
-                      type="button"
-                      className={`btn btn-xs ${sfEnabled ? 'btn-primary' : 'btn-secondary'}`}
-                      onClick={() => setSfEnabled((v) => !v)}
-                    >
-                      {sfEnabled ? '🤖 Stockfish Ativo' : '🤖 Analisar (Stockfish)'}
-                    </button>
-                    {sfEnabled && sfEval && (
-                      <span className="mono sf-line-info">
-                        <strong>{formatEvalScore(sfEval)}</strong> · prof. {sfEval.depth}
-                        {sfEval.pv.length > 0 ? ` · melhor: ${sfEval.pv.slice(0, 4).join(' ')}` : ''}
-                      </span>
-                    )}
-                  </div>
+                  <StockfishPanel
+                    fen={currentFen}
+                    enabled={sfEnabled}
+                    onToggleEnabled={() => setSfEnabled((v) => !v)}
+                    onEvalChange={(ev, arrows) => {
+                      setSfEval(ev);
+                      setSfArrows(arrows);
+                    }}
+                  />
 
                   <div className="replay-controls">
                     <button

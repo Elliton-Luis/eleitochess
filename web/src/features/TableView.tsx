@@ -20,6 +20,7 @@ import {
   togglePlayerFlip,
   type AnnotationColor,
   type AnnotationsState,
+  type BoardArrow,
   type BoardOrientation,
   type Color,
   type GameEndReason,
@@ -40,10 +41,16 @@ import {
 } from '../lib/localStats.ts';
 import { saveMatchToHistory } from '../lib/matchHistory.ts';
 import { isSfxMuted, playChessSfx, setSfxMuted } from '../lib/sound.ts';
+import {
+  evalToWhitePercent,
+  formatEvalScore,
+  type StockfishEvaluation,
+} from '../lib/stockfish.ts';
 import type { EleitoTheme } from '../lib/themes.ts';
 import { EmoteBar } from './EmoteBar.tsx';
 import { InviteModal } from './InviteModal.tsx';
 import { SpectatorPanel } from './SpectatorPanel.tsx';
+import { StockfishPanel } from './StockfishPanel.tsx';
 import { TimeConfigModal } from './TimeConfigModal.tsx';
 
 interface TableViewProps {
@@ -109,6 +116,11 @@ export const TableView: React.FC<TableViewProps> = ({
 
   const [annotations, setAnnotations] = useState<AnnotationsState>(() => createEmptyAnnotations());
   const [annotationColor, setAnnotationColor] = useState<AnnotationColor>('red');
+  const [drawMode, setDrawMode] = useState(false);
+  const [drawLockAll, setDrawLockAll] = useState(false);
+  const [sfEnabled, setSfEnabled] = useState(false);
+  const [sfEval, setSfEval] = useState<StockfishEvaluation | null>(null);
+  const [sfArrows, setSfArrows] = useState<BoardArrow[]>([]);
   const [premoveQueue, setPremoveQueue] = useState<PremoveItem[]>([]);
   const [reviewPly, setReviewPly] = useState<number | null>(null);
   const [passwordInput, setPasswordInput] = useState('');
@@ -207,6 +219,9 @@ export const TableView: React.FC<TableViewProps> = ({
       playChessSfx('start');
       setPremoveQueue([]);
       setReviewPly(null);
+      setSfEnabled(false);
+      setSfEval(null);
+      setSfArrows([]);
       setConfirmResign(false);
       setMobileSheet(null);
     } else if (roomState.status === 'finished' && prevStatusRef.current === 'playing') {
@@ -509,6 +524,15 @@ export const TableView: React.FC<TableViewProps> = ({
     }
     return pairs;
   }, [roomState]);
+
+  const displayedAnnotations: AnnotationsState = useMemo(() => {
+    if (roomState?.status === 'finished' && sfEnabled && sfArrows.length > 0) {
+      return { ...annotations, arrows: sfArrows };
+    }
+    return annotations;
+  }, [roomState?.status, sfEnabled, sfArrows, annotations]);
+
+  const whitePct = sfEval ? evalToWhitePercent(sfEval) : 50;
 
   if (room.authPrompt) {
     return (
@@ -946,6 +970,49 @@ export const TableView: React.FC<TableViewProps> = ({
               </div>
             )}
 
+            {roomState.moves.length > 0 && (
+              <div className="row-wrap gap-xs">
+                <button type="button" className="btn btn-secondary btn-xs" onClick={() => setReviewPly(0)}>
+                  ⏮
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-xs flex-1"
+                  onClick={() =>
+                    setReviewPly((cur) => Math.max(0, (cur ?? roomState.moves.length) - 1))
+                  }
+                >
+                  ◀ Voltar lance
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-xs flex-1"
+                  onClick={() =>
+                    setReviewPly((cur) => {
+                      if (cur === null) return null;
+                      const next = cur + 1;
+                      return next >= roomState.moves.length ? null : next;
+                    })
+                  }
+                >
+                  Avançar ▶
+                </button>
+                <button type="button" className="btn btn-secondary btn-xs" onClick={() => setReviewPly(null)}>
+                  ⏭
+                </button>
+              </div>
+            )}
+
+            <StockfishPanel
+              fen={boardFen}
+              enabled={sfEnabled}
+              onToggleEnabled={() => setSfEnabled((v) => !v)}
+              onEvalChange={(ev, arrows) => {
+                setSfEval(ev);
+                setSfArrows(arrows);
+              }}
+            />
+
             {canEditConfig && (
               <button
                 type="button"
@@ -961,7 +1028,7 @@ export const TableView: React.FC<TableViewProps> = ({
               className="btn btn-ghost btn-xs"
               onClick={() => onOpenHistory(`${roomState.roomId}-${roomState.result!.finishedAt}`)}
             >
-              🤖 Analisar com Stockfish & PGN
+              📜 Abrir no Histórico & PGN
             </button>
           </div>
         )}
@@ -1263,32 +1330,84 @@ export const TableView: React.FC<TableViewProps> = ({
             renderPlayerCard(topColor)
           )}
 
-          <div className="board-frame">
-            <ChessBoard
-              fen={boardFen}
-              turn={getTurnFromFen(boardFen)}
-              orientation={orientation}
-              mySeat={mySeat}
-              isPlaying={roomState.status === 'playing'}
-              viewOnly={Boolean(isReviewing)}
-              lastMove={boardLastMove}
-              pieceStyle={theme.pieceStyle}
-              showCoords={theme.showCoords}
-              showLegalGuides={theme.showLegalGuides}
-              annotations={annotations}
-              selectedAnnotationColor={annotationColor}
-              premoveQueue={premoveQueue}
-              onPlayMove={handlePlayMove}
-              onEnqueuePremove={handleEnqueuePremove}
-              onClearPremoves={handleClearPremoves}
-              onRightSquareClick={handleRightSquareClick}
-              onDrawArrow={handleDrawArrow}
-              onLeftBoardClick={handleLeftBoardClick}
-              onToggleArrowLock={handleToggleArrowLock}
-            />
+          <div className="board-stage-eval-row">
+            {roomState.status === 'finished' && sfEnabled && (
+              <div className="eval-bar-vertical">
+                <div className="eval-bar-black" style={{ height: `${100 - whitePct}%` }} />
+                <div className="eval-bar-white" style={{ height: `${whitePct}%` }} />
+                <span className="eval-bar-score">
+                  {sfEval ? formatEvalScore(sfEval.cp, sfEval.mate) : '...'}
+                </span>
+              </div>
+            )}
+
+            <div className="board-frame flex-1">
+              <ChessBoard
+                fen={boardFen}
+                turn={getTurnFromFen(boardFen)}
+                orientation={orientation}
+                mySeat={mySeat}
+                isPlaying={roomState.status === 'playing'}
+                viewOnly={Boolean(isReviewing)}
+                drawMode={drawMode}
+                drawLockAll={drawLockAll}
+                lastMove={boardLastMove}
+                pieceStyle={theme.pieceStyle}
+                showCoords={theme.showCoords}
+                showLegalGuides={theme.showLegalGuides}
+                annotations={displayedAnnotations}
+                selectedAnnotationColor={annotationColor}
+                premoveQueue={premoveQueue}
+                onPlayMove={handlePlayMove}
+                onEnqueuePremove={handleEnqueuePremove}
+                onClearPremoves={handleClearPremoves}
+                onRightSquareClick={handleRightSquareClick}
+                onDrawArrow={handleDrawArrow}
+                onLeftBoardClick={handleLeftBoardClick}
+                onToggleArrowLock={handleToggleArrowLock}
+              />
+            </div>
           </div>
 
           {orientation !== 'side' && renderPlayerCard(bottomColor)}
+
+          {/* Ergonomic Mobile/Touch Draw Pill (1 tap to draw markers & arrows with finger!) */}
+          {drawMode && (
+            <div className="draw-mode-pill">
+              <div className="color-dots">
+                {COLOR_OPTIONS.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={`color-dot-btn ${annotationColor === c.id ? 'active' : ''}`}
+                    style={{ background: c.varName }}
+                    onClick={() => setAnnotationColor(c.id)}
+                  />
+                ))}
+              </div>
+              <button
+                type="button"
+                className={`btn btn-xs ${drawLockAll ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => setDrawLockAll((v) => !v)}
+              >
+                🔒 {drawLockAll ? 'Travar ON' : 'Temp'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs"
+                onClick={() => setAnnotations(clearAllAnnotations())}
+              >
+                🧹
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-xs"
+                onClick={() => setDrawMode(false)}
+              >
+                ✓ Pronto
+              </button>
+            </div>
+          )}
 
           {premoveQueue.length > 0 && (
             <div className="premove-bar-inline">
@@ -1332,11 +1451,11 @@ export const TableView: React.FC<TableViewProps> = ({
             </button>
             <button
               type="button"
-              className={`dock-btn ${mobileSheet === 'tools' ? 'active' : ''}`}
-              onClick={() => setMobileSheet((s) => (s === 'tools' ? null : 'tools'))}
+              className={`dock-btn ${drawMode ? 'active' : ''}`}
+              onClick={() => setDrawMode((v) => !v)}
             >
               <span>✏️</span>
-              <small>Setas</small>
+              <small>{drawMode ? 'Pronto' : 'Setas'}</small>
             </button>
             <button type="button" className="dock-btn" onClick={cycleOrientation}>
               <span>🔄</span>

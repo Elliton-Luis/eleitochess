@@ -1,9 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { isValidRoomCode, normalizeRoomCode } from '@eleitochess/shared';
+import {
+  isValidRoomCode,
+  normalizeRoomCode,
+  type RoomConfig,
+} from '@eleitochess/shared';
 import { EleitoLogo } from './components/Logo.tsx';
 import { HelpModal } from './features/HelpModal.tsx';
 import { HistoryModal } from './features/HistoryModal.tsx';
 import { HomeView } from './features/HomeView.tsx';
+import { LocalGameView, type OfflineKind } from './features/LocalGameView.tsx';
 import { StatsModal } from './features/StatsModal.tsx';
 import { TableView } from './features/TableView.tsx';
 import { ThemeModal } from './features/ThemeModal.tsx';
@@ -19,6 +24,10 @@ function parseRoomIdFromLocation(): string | null {
 
 export const App: React.FC = () => {
   const [roomId, setRoomId] = useState<string | null>(() => parseRoomIdFromLocation());
+  const [offlineSession, setOfflineSession] = useState<{
+    kind: OfflineKind;
+    config: RoomConfig;
+  } | null>(null);
   const [playerName, setPlayerName] = useState<string>(() => getSavedPlayerName());
   const [theme, setTheme] = useState<EleitoTheme>(() => loadSavedTheme());
   const [showThemeModal, setShowThemeModal] = useState(false);
@@ -41,6 +50,7 @@ export const App: React.FC = () => {
     const onPopState = () => {
       const next = parseRoomIdFromLocation();
       setRoomId(next);
+      setOfflineSession(null);
       setNeedsNamePrompt(Boolean(next) && !getSavedPlayerName());
     };
     window.addEventListener('popstate', onPopState);
@@ -62,6 +72,7 @@ export const App: React.FC = () => {
         // Ignore sessionStorage error
       }
     }
+    setOfflineSession(null);
     window.history.pushState({}, '', `/m/${clean}`);
     setRoomId(clean);
   };
@@ -69,6 +80,7 @@ export const App: React.FC = () => {
   const navigateHome = () => {
     window.history.pushState({}, '', '/');
     setRoomId(null);
+    setOfflineSession(null);
   };
 
   return (
@@ -114,12 +126,24 @@ export const App: React.FC = () => {
           onOpenHistory={(matchId) => setHistoryModalMatchId(matchId ?? null)}
           onOpenHelp={() => setShowHelpModal(true)}
         />
+      ) : offlineSession ? (
+        <LocalGameView
+          kind={offlineSession.kind}
+          playerName={playerName || 'Jogador'}
+          initialConfig={offlineSession.config}
+          theme={theme}
+          onGoHome={navigateHome}
+          onOpenThemes={() => setShowThemeModal(true)}
+          onOpenHistory={(matchId) => setHistoryModalMatchId(matchId ?? null)}
+          onOpenHelp={() => setShowHelpModal(true)}
+        />
       ) : (
         <HomeView
           playerName={playerName}
           pieceStyle={theme.pieceStyle}
           onSaveName={handleSaveName}
           onEnterRoom={navigateToRoom}
+          onStartOffline={(kind, config) => setOfflineSession({ kind, config })}
           onOpenThemes={() => setShowThemeModal(true)}
           onOpenStats={() => setShowStatsModal(true)}
           onOpenHistory={(matchId) => setHistoryModalMatchId(matchId ?? null)}

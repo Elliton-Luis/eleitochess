@@ -5,11 +5,12 @@ export type PieceStyle =
   | 'governor'
   | 'california'
   | 'cburnett'
+  | 'glass'
   | 'pixel'
   | 'royal'
   | 'minimal';
 
-export type BoardTexture = 'matte' | 'wood' | 'stone' | 'medieval';
+export type BoardTexture = 'matte' | 'wood' | 'stone' | 'medieval' | 'glass';
 export type BoardRadius = 'sharp' | 'rounded' | 'pill';
 export type AnimSpeed = 'instant' | 'fast' | 'smooth';
 
@@ -56,6 +57,7 @@ export const PIECE_SKINS: ReadonlyArray<{ id: PieceStyle; name: string; tag: str
   { id: 'governor', name: 'Madeira', tag: 'Clássico' },
   { id: 'california', name: 'Torneio Pro', tag: 'Limpo' },
   { id: 'cburnett', name: 'Oficial', tag: 'Padrão' },
+  { id: 'glass', name: 'Vidro Apple', tag: 'Translúcido' },
   { id: 'royal', name: 'Royal Ouro', tag: 'Clash' },
   { id: 'pixel', name: 'Pixel 8-bit', tag: 'Retrô' },
   { id: 'minimal', name: 'Minimal', tag: 'Geométrico' },
@@ -80,6 +82,31 @@ export const PRESET_THEMES: readonly EleitoTheme[] = [
     pieceStyle: 'staunty',
     boardTexture: 'matte',
     ...BASE_DEFAULTS,
+  },
+  {
+    id: 'apple-glass-bw',
+    name: 'Apple Glass (P&B)',
+    category: 'featured',
+    badge: '🧊 Vidro Dramático',
+    pageBg: '#040406',
+    cardBg: '#111115',
+    cardBorder: '#2e2e36',
+    accent: '#f4f4f5',
+    text: '#fafafa',
+    mutedText: '#a1a1aa',
+    boardLight: '#d4d4d8',
+    boardDark: '#18181c',
+    lastMove: '#ffffff',
+    premove: '#a1a1aa',
+    arrowRed: '#ffffff',
+    arrowBlue: '#a1a1aa',
+    arrowGreen: '#e4e4e7',
+    pieceStyle: 'glass',
+    boardTexture: 'glass',
+    showCoords: true,
+    showLegalGuides: true,
+    boardRadius: 'pill',
+    animSpeed: 'smooth',
   },
   {
     id: 'noble-walnut',
@@ -333,7 +360,8 @@ export function loadSavedTheme(): EleitoTheme {
       boardTexture:
         parsed.boardTexture === 'wood' ||
         parsed.boardTexture === 'stone' ||
-        parsed.boardTexture === 'medieval'
+        parsed.boardTexture === 'medieval' ||
+        parsed.boardTexture === 'glass'
           ? parsed.boardTexture
           : 'matte',
     };
@@ -363,6 +391,7 @@ export function applyThemeToDom(theme: EleitoTheme): void {
   root.setProperty('--arrow-green', theme.arrowGreen || '#22c55e');
 
   document.documentElement.dataset.boardTexture = theme.boardTexture || 'matte';
+  document.documentElement.dataset.uiGlass = theme.boardTexture === 'glass' ? 'on' : 'off';
 
   const radius =
     theme.boardRadius === 'sharp' ? '2px' : theme.boardRadius === 'pill' ? '20px' : '12px';

@@ -15,6 +15,7 @@ import { EleitoLogo } from '../components/Logo.tsx';
 import { getApiBaseUrl } from '../lib/config.ts';
 import { loadMatchHistory } from '../lib/matchHistory.ts';
 import type { PieceStyle } from '../lib/themes.ts';
+import type { OfflineKind } from './LocalGameView.tsx';
 import { TimeConfigModal } from './TimeConfigModal.tsx';
 
 interface HomeViewProps {
@@ -22,6 +23,7 @@ interface HomeViewProps {
   pieceStyle: PieceStyle;
   onSaveName: (name: string) => void;
   onEnterRoom: (roomId: string, initialPassword?: string) => void;
+  onStartOffline: (kind: OfflineKind, config: RoomConfig) => void;
   onOpenThemes: () => void;
   onOpenStats: () => void;
   onOpenHistory: (matchId?: string) => void;
@@ -34,13 +36,14 @@ const SPEED_BUTTONS: Array<{ label: string; tag: string; ms: number }> = [
   { label: '10 min', tag: 'Rapid', ms: 600_000 },
 ];
 
-const INC_OPTIONS = [2, 5, 10, 30];
+const INC_PILLS = [0, 2, 5, 10, 30] as const;
 
 export const HomeView: React.FC<HomeViewProps> = ({
   playerName,
   pieceStyle,
   onSaveName,
   onEnterRoom,
+  onStartOffline,
   onOpenThemes,
   onOpenStats,
   onOpenHistory,
@@ -52,8 +55,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   // Default: 10 minutes with NO increment (10 + 0)
   const [timeControl, setTimeControl] = useState<TimeControlConfig>({ ...DEFAULT_TIME_CONTROL });
-  const [useIncrement, setUseIncrement] = useState(false);
-  const [incSec, setIncSec] = useState(2);
+  const [incSec, setIncSec] = useState<number>(0);
 
   // Dedicated Modes & Rules modal state
   const [modeId, setModeId] = useState<GameModeId>('classic');
@@ -72,9 +74,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
     ? { initialMs: 0, incrementMs: 0, unlimited: true }
     : {
         initialMs: timeControl.initialMs,
-        incrementMs: useIncrement ? incSec * 1000 : 0,
+        incrementMs: incSec * 1000,
         unlimited: false,
       };
+
+  const currentConfig: RoomConfig = {
+    timeControl: effectiveTimeControl,
+    modeId,
+    startFen: modeId === 'custom' ? customFen : getModePreset(modeId).fen,
+  };
 
   const ensureName = () => {
     const clean = name.trim() || 'Jogador';
@@ -126,12 +134,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const modeName = modeId === 'custom' ? 'Personalizado (Editor)' : getModePreset(modeId).name;
 
-  const modalConfig: RoomConfig = {
-    timeControl: effectiveTimeControl,
-    modeId,
-    startFen: modeId === 'custom' ? customFen : getModePreset(modeId).fen,
-  };
-
   return (
     <div className="home-shell">
       <header className="topbar topbar-compact">
@@ -176,7 +178,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <div className="home-intro text-center">
           <h1 className="hero-title-clean">Xadrez entre amigos, sem enrolação.</h1>
           <p className="muted-text text-sm" style={{ margin: 0 }}>
-            Crie uma mesa com código de 5 caracteres ou entre direto na arquibancada.
+            Crie uma mesa online por código de 5 caracteres, desafie o Bot ou jogue 2 no mesmo celular.
           </p>
         </div>
 
@@ -195,7 +197,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
               />
             </label>
 
-            {/* Visible directly outside settings: Room Name + Optional Password */}
             <div className="two-col">
               <label className="field">
                 <span>Nome da mesa</span>
@@ -223,10 +224,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </label>
             </div>
 
-            {/* Clean 3 Speed Presets: 1 min Bullet, 5 min Blitz, 10 min Rapid (default) */}
+            {/* Clean Symmetrical Time Picker (Zero Checkboxes!) */}
             <div className="stack-xs">
               <div className="panel-header">
-                <span className="field-label">⏱️ Tempo ({formatTimeControlLabel(effectiveTimeControl)})</span>
+                <span className="field-label">
+                  ⏱️ Tempo ({formatTimeControlLabel(effectiveTimeControl)})
+                </span>
                 <button
                   type="button"
                   className="btn-link-subtle"
@@ -235,7 +238,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     setShowModesModal(true);
                   }}
                 >
-                  Tempo livre / sem relógio
+                  Sem relógio / Personalizar
                 </button>
               </div>
               <div className="speed-grid-3">
@@ -245,11 +248,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <button
                       key={opt.ms}
                       type="button"
-                      className={`chip-btn ${active ? 'active' : ''}`}
+                      className={`pill-choice ${active ? 'active' : ''}`}
                       onClick={() =>
                         setTimeControl({
                           initialMs: opt.ms,
-                          incrementMs: useIncrement ? incSec * 1000 : 0,
+                          incrementMs: incSec * 1000,
                           unlimited: false,
                         })
                       }
@@ -261,36 +264,37 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 })}
               </div>
 
-              {/* Increment option right below — OFF by default! */}
               {!timeControl.unlimited && (
-                <div className="increment-toggle-row">
-                  <label className="checkbox-row" style={{ fontSize: '0.82rem' }}>
-                    <input
-                      type="checkbox"
-                      checked={useIncrement}
-                      onChange={(e) => setUseIncrement(e.target.checked)}
-                    />
-                    <span className="muted-text">Adicionar acréscimo por lance</span>
-                  </label>
-                  {useIncrement && (
-                    <div className="row-wrap gap-xs">
-                      {INC_OPTIONS.map((s) => (
-                        <button
-                          key={s}
-                          type="button"
-                          className={`chip-btn chip-xs ${incSec === s ? 'active' : ''}`}
-                          onClick={() => setIncSec(s)}
-                        >
-                          +{s}s
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                <div className="stack-xs mt-xs">
+                  <span className="field-label">➕ Acréscimo por lance</span>
+                  <div className="inc-pill-grid">
+                    {INC_PILLS.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        className={`pill-choice pill-choice-sm ${incSec === s ? 'active' : ''}`}
+                        onClick={() => setIncSec(s)}
+                      >
+                        <strong>{s === 0 ? 'Nenhum' : `+${s}s`}</strong>
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className={`pill-choice pill-choice-sm ${
+                        !INC_PILLS.includes(incSec as (typeof INC_PILLS)[number]) ? 'active' : ''
+                      }`}
+                      onClick={() => {
+                        setModalInitialTab('time');
+                        setShowModesModal(true);
+                      }}
+                    >
+                      <strong>Outro</strong>
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
 
-            {/* Dedicated Modal Button for Modes & Visual Custom Board Editor */}
             <button
               type="button"
               className="waterfall-toggle"
@@ -299,14 +303,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 setShowModesModal(true);
               }}
             >
-              <span>♟️ Modo: <strong>{modeName}</strong></span>
+              <span>
+                ♟️ Modo: <strong>{modeName}</strong>
+              </span>
               <span className="waterfall-chevron">Escolher modo / Editor →</span>
             </button>
 
             {error && <p className="error-text">{error}</p>}
 
             <button type="submit" className="btn btn-primary btn-lg" disabled={creating}>
-              {creating ? 'Criando mesa...' : '♟️ Criar Nova Mesa'}
+              {creating ? 'Criando mesa...' : '♟️ Criar Mesa Online'}
             </button>
           </form>
 
@@ -332,6 +338,39 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
             {joinError && <p className="error-text">{joinError}</p>}
           </form>
+        </section>
+
+        {/* Offline Play Modes: Bot Coach + 2 on Same Phone */}
+        <section className="two-col">
+          <button
+            type="button"
+            className="panel-card offline-entry-card"
+            onClick={() => {
+              ensureName();
+              onStartOffline('vs-bot', currentConfig);
+            }}
+          >
+            <span className="offline-icon">🤖</span>
+            <div>
+              <strong>Contra Bot (Treinador)</strong>
+              <small className="muted-text">Stockfish explica o porquê de cada lance</small>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className="panel-card offline-entry-card"
+            onClick={() => {
+              ensureName();
+              onStartOffline('pass-and-play', currentConfig);
+            }}
+          >
+            <span className="offline-icon">📱</span>
+            <div>
+              <strong>2 no Mesmo Celular</strong>
+              <small className="muted-text">Modo solo offline · vira a tela ou fixo</small>
+            </div>
+          </button>
         </section>
 
         {recentMatches.length > 0 && (
@@ -370,16 +409,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {showModesModal && (
         <TimeConfigModal
-          config={modalConfig}
+          config={currentConfig}
           pieceStyle={pieceStyle}
           initialTab={modalInitialTab}
           showAntiErrorNotice={false}
           onApply={(patch) => {
             setTimeControl(patch.timeControl);
-            setUseIncrement(!patch.timeControl.unlimited && patch.timeControl.incrementMs > 0);
-            if (patch.timeControl.incrementMs > 0) {
-              setIncSec(Math.round(patch.timeControl.incrementMs / 1000));
-            }
+            setIncSec(
+              patch.timeControl.unlimited ? 0 : Math.round(patch.timeControl.incrementMs / 1000)
+            );
             setModeId(patch.modeId);
             if (patch.customFen) setCustomFen(patch.customFen);
           }}

@@ -84,9 +84,9 @@ export const ArrowsLayer: React.FC<ArrowsLayerProps> = React.memo(
             >
               <circle
                 r={locked ? 18 : 15.5}
-                fill={strokeColor}
-                stroke={locked ? '#fef08a' : '#ffffff'}
-                strokeWidth={locked ? 3.5 : 2.2}
+                fill="#0f172a"
+                stroke={strokeColor}
+                strokeWidth={locked ? 4.2 : 3}
               />
               <text
                 x="0"
