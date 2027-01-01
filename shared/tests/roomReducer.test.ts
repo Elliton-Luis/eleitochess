@@ -338,4 +338,66 @@ describe('roomReducer', () => {
     expect(toggleAssistedTraining(state2, 'a', false)).toEqual({ ok: true, active: false });
     expect(toPublicRoomState(state2, 1000).assistActive).toBe(false);
   });
+
+  it('supports Squad 3v3 Relay (6 players alternating turns) with 15s per-move shot clock & disconnect failover', () => {
+    const state = createRoomState('sq3v3', 'Squad 3v3', 1000);
+    // 6 players join the room
+    const ids = ['w1', 'w2', 'w3', 'b1', 'b2', 'b3'];
+    for (const id of ids) {
+      expect(addOrReconnectClient(state, id, id.toUpperCase(), `tok-${id}`).ok).toBe(true);
+    }
+    // 7th person blocked (room max 6)
+    expect(addOrReconnectClient(state, 'extra', 'Extra', 'tok-x').ok).toBe(false);
+
+    // Enable Squad Relay + 15s per-move shot clock
+    expect(
+      updateRoomConfig(state, 'w1', {
+        teamRelay: true,
+        timeControl: { initialMs: 15_000, incrementMs: 0, unlimited: false, perMove: true },
+      }).ok
+    ).toBe(true);
+
+    // 3 players sit on White, 3 on Black
+    expect(sitOnChair(state, 'w1', 'W1', 'tok-w1', 'w').ok).toBe(true);
+    expect(sitOnChair(state, 'w2', 'W2', 'tok-w2', 'w').ok).toBe(true);
+    expect(sitOnChair(state, 'w3', 'W3', 'tok-w3', 'w').ok).toBe(true);
+    expect(sitOnChair(state, 'b1', 'B1', 'tok-b1', 'b').ok).toBe(true);
+    expect(sitOnChair(state, 'b2', 'B2', 'tok-b2', 'b').ok).toBe(true);
+    expect(sitOnChair(state, 'b3', 'B3', 'tok-b3', 'b').ok).toBe(true);
+
+    // Match only starts when all 6 seated players click Ready!
+    for (let i = 0; i < 5; i++) {
+      expect(setSeatReady(state, ids[i], true, 2000).started).toBe(false);
+    }
+    expect(setSeatReady(state, 'b3', true, 2000).started).toBe(true);
+    expect(state.status).toBe('playing');
+
+    // Move 1 (White): ONLY w1 can play; w2 is blocked!
+    expect(toPublicRoomState(state, 2100).activeTurnClientId).toBe('w1');
+    expect(applyPlayerMove(state, 'w2', 'e2', 'e4', undefined, 2500).ok).toBe(false);
+    expect(applyPlayerMove(state, 'w1', 'e2', 'e4', undefined, 8000).ok).toBe(true);
+    // Shot clock resets back to 15_000ms after the move!
+    expect(state.clock.whiteMs).toBe(15_000);
+    expect(state.clock.blackMs).toBe(15_000);
+
+    // Move 1 (Black): ONLY b1 can play; b2 is blocked!
+    expect(toPublicRoomState(state, 8100).activeTurnClientId).toBe('b1');
+    expect(applyPlayerMove(state, 'b2', 'e7', 'e5', undefined, 8200).ok).toBe(false);
+    expect(applyPlayerMove(state, 'b1', 'e7', 'e5', undefined, 10_000).ok).toBe(true);
+
+    // Move 2 (White): rotated to w2! w1 is now blocked!
+    expect(toPublicRoomState(state, 10_100).activeTurnClientId).toBe('w2');
+    expect(applyPlayerMove(state, 'w1', 'g1', 'f3', undefined, 10_200).ok).toBe(false);
+    // If w2 disconnects, relay automatically skips to w3 so the match NEVER freezes!
+    disconnectClient(state, 'w2');
+    expect(toPublicRoomState(state, 10_300).activeTurnClientId).toBe('w3');
+    expect(applyPlayerMove(state, 'w3', 'g1', 'f3', undefined, 11_000).ok).toBe(true);
+
+    // Move 2 (Black): rotated to b2!
+    expect(toPublicRoomState(state, 11_100).activeTurnClientId).toBe('b2');
+    expect(applyPlayerMove(state, 'b2', 'b8', 'c6', undefined, 12_000).ok).toBe(true);
+
+    // Move 3 (White): cycles back to w1 (skipping disconnected w2)!
+    expect(toPublicRoomState(state, 12_100).activeTurnClientId).toBe('w1');
+  });
 });

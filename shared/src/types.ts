@@ -29,6 +29,8 @@ export interface TimeControlConfig {
   incrementMs: number;
   /** Play without clock */
   unlimited: boolean;
+  /** Per-move shot clock (resets back to initialMs on every turn — great for 15s Squad 3v3!) */
+  perMove?: boolean;
 }
 
 export interface ClockState {
@@ -122,6 +124,8 @@ export interface RoomConfig {
   startFen: string;
   /** Optional "Rei da Mesa" (Winner Stays) queue rotation — OFF by default */
   kingOfTable?: boolean;
+  /** Optional Squad Relay mode (up to 3v3 = 6 players alternating moves on the same board!) — OFF by default */
+  teamRelay?: boolean;
 }
 
 export interface HeadToHeadSummary {
@@ -142,6 +146,16 @@ export interface RoomState {
   seats: {
     w: SeatRecord | null;
     b: SeatRecord | null;
+  };
+  /** Full team rosters for Squad Relay mode (up to 3 per side; seats.w/b always points to the active/captain member) */
+  teamSeats?: {
+    w: SeatRecord[];
+    b: SeatRecord[];
+  };
+  /** Current active player index inside each team roster (cycles on every move in Squad Relay) */
+  teamTurnIndex?: {
+    w: number;
+    b: number;
   };
   spectators: Record<string, SpectatorRecord>;
   fen: string;
@@ -180,6 +194,17 @@ export interface PublicRoomState {
     w: PublicSeat | null;
     b: PublicSeat | null;
   };
+  /** Team rosters (1v1 has 0..1 per side; Squad Relay 3v3 has 0..3 per side) */
+  teamSeats: {
+    w: PublicSeat[];
+    b: PublicSeat[];
+  };
+  teamTurnIndex: {
+    w: number;
+    b: number;
+  };
+  /** Exact clientId allowed to move on the current turn */
+  activeTurnClientId: string | null;
   spectators: SpectatorRecord[];
   fen: string;
   turn: Color;

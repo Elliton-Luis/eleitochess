@@ -46,7 +46,12 @@ export function sanitizeTimeControl(raw: Partial<TimeControlConfig> | undefined)
     ? Math.min(MAX_INCREMENT_MS, Math.max(MIN_INCREMENT_MS, Math.round(raw.incrementMs!)))
     : DEFAULT_TIME_CONTROL.incrementMs;
 
-  return { initialMs, incrementMs, unlimited: false };
+  return {
+    initialMs,
+    incrementMs: raw.perMove ? 0 : incrementMs,
+    unlimited: false,
+    ...(raw.perMove ? { perMove: true } : {}),
+  };
 }
 
 export function formatTimeControlLabel(tc: TimeControlConfig): string {
@@ -65,6 +70,9 @@ export function formatTimeControlLabel(tc: TimeControlConfig): string {
     baseStr = `${m}m${String(s).padStart(2, '0')}s`;
   }
 
+  if (tc.perMove) {
+    return `⚡ ${baseStr} / lance`;
+  }
   return incSec > 0 ? `${baseStr} + ${incSec}s` : baseStr;
 }
 

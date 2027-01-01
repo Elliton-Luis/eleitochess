@@ -97,12 +97,12 @@ export const HELP_TOPICS: ReadonlyArray<HelpTopic> = [
       'Ninguém começa jogando por acidente! Todos entram primeiro na Arquibancada e escolhem quando sentar.',
     bullets: [
       'Clique em Sentar Brancas ou Sentar Pretas para ocupar uma cadeira.',
-      'A partida só inicia quando os dois jogadores clicam em 🚀 Estou Pronto!.',
-      'Se alguém mudar o tempo ou o modo antes de começar, o Pronto reseta automaticamente para evitar surpresas.',
+      '🤝 Modo Revezamento em Times (até 3v3 = 6 jogadores!): ative na Preparação para 2 times de até 3 amigos alternarem cada lance no mesmo tabuleiro — com preset ⚡ 15s por lance!',
+      'A partida só inicia quando todos os jogadores sentados clicam em 🚀 Estou Pronto!.',
     ],
     keywords: [
       'mesa', 'cadeira', 'sentar', 'levantar', 'pronto', 'comecar', 'iniciar', 'erro', 'anti-erro',
-      'lobby', 'preparacao', 'brancas', 'pretas', 'arquibancada',
+      'lobby', 'preparacao', 'brancas', 'pretas', 'arquibancada', 'times', 'revezamento', '3v3', '6 jogadores', '15s', 'por lance', 'shot clock',
     ],
   },
   {

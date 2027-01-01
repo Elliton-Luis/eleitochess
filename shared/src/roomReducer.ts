@@ -21,18 +21,74 @@ import type {
   MoveRecord,
   PieceSymbol,
   PublicRoomState,
+  PublicSeat,
   RoomState,
+  SeatRecord,
   TimeControlConfig,
 } from './types.js';
 
-export const MAX_ROOM_CAPACITY = 6; // Máximo 6 pessoas na sala: 2 jogando + 4 assistindo
+export const MAX_ROOM_CAPACITY = 6; // Máximo 6 pessoas na sala (1v1 + 4 assistindo, ou Squad 3v3!)
 export const MAX_SPECTATORS = 4;
+export const MAX_TEAM_SIZE = 3; // Até 3 jogadores por time no modo Revezamento (3v3 = 6 pessoas)
 export const MAX_BET_OPEN_PLY = 4; // Apostas abertas até o fim do 2º lance completo (4 plies)
 export const MIN_BET_AMOUNT = 10;
 export const MAX_BET_AMOUNT = 100_000;
 export const TIME_GIFT_MS = 15_000;
 export const TIME_GIFT_COOLDOWN_MS = 10_000;
 export const MAX_TIME_GIFTS_PER_MATCH = 4;
+
+function ensureTeamState(state: RoomState): {
+  teamSeats: { w: SeatRecord[]; b: SeatRecord[] };
+  teamTurnIndex: { w: number; b: number };
+} {
+  if (!state.teamSeats) {
+    state.teamSeats = {
+      w: state.seats.w ? [state.seats.w] : [],
+      b: state.seats.b ? [state.seats.b] : [],
+    };
+  }
+  if (!state.teamTurnIndex) {
+    state.teamTurnIndex = { w: 0, b: 0 };
+  }
+  return { teamSeats: state.teamSeats, teamTurnIndex: state.teamTurnIndex };
+}
+
+function syncPrimarySeats(state: RoomState): void {
+  const { teamSeats, teamTurnIndex } = ensureTeamState(state);
+  for (const c of ['w', 'b'] as const) {
+    const list = teamSeats[c];
+    if (list.length === 0) {
+      state.seats[c] = null;
+      teamTurnIndex[c] = 0;
+    } else {
+      const idx = ((teamTurnIndex[c] % list.length) + list.length) % list.length;
+      teamTurnIndex[c] = idx;
+      state.seats[c] = list[idx];
+    }
+  }
+}
+
+export function getActiveTurnClientId(state: RoomState): string | null {
+  const { teamSeats, teamTurnIndex } = ensureTeamState(state);
+  const roster = teamSeats[state.turn];
+  if (roster.length === 0) return state.seats[state.turn]?.clientId ?? null;
+  const idx = ((teamTurnIndex[state.turn] % roster.length) + roster.length) % roster.length;
+  const active = roster[idx];
+  if (active.connected) return active.clientId;
+  // Fallback to first connected teammate so disconnect never freezes the relay!
+  const connectedTeammate = roster.find((m) => m.connected);
+  return connectedTeammate ? connectedTeammate.clientId : active.clientId;
+}
+
+function toPublicSeat(s: SeatRecord): PublicSeat {
+  return {
+    clientId: s.clientId,
+    name: s.name,
+    ready: s.ready,
+    connected: s.connected,
+    latencyMs: s.latencyMs ?? null,
+  };
+}
 
 export function createRoomState(
   roomId: string,
@@ -51,8 +107,11 @@ export function createRoomState(
       modeId: 'classic',
       startFen: CLASSIC_FEN,
       kingOfTable: false,
+      teamRelay: false,
     },
     seats: { w: null, b: null },
+    teamSeats: { w: [], b: [] },
+    teamTurnIndex: { w: 0, b: 0 },
     spectators: {},
     fen: CLASSIC_FEN,
     turn: 'w',
@@ -79,11 +138,11 @@ export function verifyRoomAccess(
   playerTokenHash: string
 ): boolean {
   if (!state.passwordHash) return true;
-  // Already-seated players reconnecting with their valid seat token can re-enter smoothly
+  // Already-seated players (including Squad Relay teammates) reconnecting with their valid token can re-enter smoothly
+  const { teamSeats } = ensureTeamState(state);
   if (
     playerTokenHash &&
-    ((state.seats.w && timingSafeEqualStr(state.seats.w.tokenHash, playerTokenHash)) ||
-      (state.seats.b && timingSafeEqualStr(state.seats.b.tokenHash, playerTokenHash)))
+    ([...teamSeats.w, ...teamSeats.b].some((s) => timingSafeEqualStr(s.tokenHash, playerTokenHash)))
   ) {
     return true;
   }
@@ -92,6 +151,8 @@ export function verifyRoomAccess(
 }
 
 export function toPublicRoomState(state: RoomState, nowMs: number): PublicRoomState {
+  syncPrimarySeats(state);
+  const { teamSeats, teamTurnIndex } = ensureTeamState(state);
   return {
     roomId: state.roomId,
     roomName: state.roomName,
@@ -99,25 +160,15 @@ export function toPublicRoomState(state: RoomState, nowMs: number): PublicRoomSt
     status: state.status,
     config: state.config,
     seats: {
-      w: state.seats.w
-        ? {
-            clientId: state.seats.w.clientId,
-            name: state.seats.w.name,
-            ready: state.seats.w.ready,
-            connected: state.seats.w.connected,
-            latencyMs: state.seats.w.latencyMs ?? null,
-          }
-        : null,
-      b: state.seats.b
-        ? {
-            clientId: state.seats.b.clientId,
-            name: state.seats.b.name,
-            ready: state.seats.b.ready,
-            connected: state.seats.b.connected,
-            latencyMs: state.seats.b.latencyMs ?? null,
-          }
-        : null,
+      w: state.seats.w ? toPublicSeat(state.seats.w) : null,
+      b: state.seats.b ? toPublicSeat(state.seats.b) : null,
     },
+    teamSeats: {
+      w: teamSeats.w.map(toPublicSeat),
+      b: teamSeats.b.map(toPublicSeat),
+    },
+    teamTurnIndex: { ...teamTurnIndex },
+    activeTurnClientId: getActiveTurnClientId(state),
     spectators: Object.values(state.spectators),
     fen: state.fen,
     turn: state.turn,
@@ -140,6 +191,9 @@ export function toPublicRoomState(state: RoomState, nowMs: number): PublicRoomSt
 }
 
 export function getClientSeat(state: RoomState, clientId: string): Color | null {
+  const { teamSeats } = ensureTeamState(state);
+  if (teamSeats.w.some((s) => s.clientId === clientId)) return 'w';
+  if (teamSeats.b.some((s) => s.clientId === clientId)) return 'b';
   if (state.seats.w?.clientId === clientId) return 'w';
   if (state.seats.b?.clientId === clientId) return 'b';
   return null;
@@ -150,7 +204,8 @@ export function countRoomParticipants(state: RoomState): {
   spectators: number;
   total: number;
 } {
-  const players = (state.seats.w ? 1 : 0) + (state.seats.b ? 1 : 0);
+  const { teamSeats } = ensureTeamState(state);
+  const players = teamSeats.w.length + teamSeats.b.length;
   const spectators = Object.keys(state.spectators).length;
   return { players, spectators, total: players + spectators };
 }
@@ -162,15 +217,17 @@ export function addOrReconnectClient(
   tokenHash: string
 ): { ok: boolean; seat: Color | null; error?: string } {
   const cleanName = name.trim().slice(0, 24) || 'Jogador';
+  const { teamSeats } = ensureTeamState(state);
 
-  // Reclaim seat if same tokenHash reconnects after F5 (always allowed even at max capacity)
+  // Reclaim seat if same tokenHash reconnects after F5 (works for both 1v1 and Squad 3v3!)
   for (const color of ['w', 'b'] as const) {
-    const seat = state.seats[color];
-    if (seat && tokenHash && seat.tokenHash === tokenHash) {
-      seat.clientId = clientId;
-      seat.name = cleanName;
-      seat.connected = true;
+    const match = teamSeats[color].find((s) => tokenHash && s.tokenHash === tokenHash);
+    if (match) {
+      match.clientId = clientId;
+      match.name = cleanName;
+      match.connected = true;
       delete state.spectators[clientId];
+      syncPrimarySeats(state);
       return { ok: true, seat: color };
     }
   }
@@ -181,16 +238,18 @@ export function addOrReconnectClient(
     return { ok: true, seat: null };
   }
 
-  // Strict capacity limit: max 6 people in the room (2 playing + 4 spectators)
+  // Strict capacity limit: max 6 people in the room
   const counts = countRoomParticipants(state);
   if (counts.total >= MAX_ROOM_CAPACITY) {
     return {
       ok: false,
       seat: null,
-      error: `Sala lotada! Máximo de ${MAX_ROOM_CAPACITY} pessoas (2 jogando e ${MAX_SPECTATORS} assistindo).`,
+      error: state.config.teamRelay
+        ? `Sala lotada! Máximo de ${MAX_ROOM_CAPACITY} pessoas (até 3v3 no Revezamento).`
+        : `Sala lotada! Máximo de ${MAX_ROOM_CAPACITY} pessoas (2 jogando e ${MAX_SPECTATORS} assistindo).`,
     };
   }
-  if (counts.players === 2 && counts.spectators >= MAX_SPECTATORS) {
+  if (!state.config.teamRelay && counts.players === 2 && counts.spectators >= MAX_SPECTATORS) {
     return {
       ok: false,
       seat: null,
@@ -216,9 +275,10 @@ export function updateSeatLatency(
   clientId: string,
   latencyMs: number
 ): boolean {
-  const seatColor = getClientSeat(state, clientId);
-  if (!seatColor) return false;
-  const seat = state.seats[seatColor];
+  const { teamSeats } = ensureTeamState(state);
+  const seat =
+    teamSeats.w.find((s) => s.clientId === clientId) ??
+    teamSeats.b.find((s) => s.clientId === clientId);
   if (!seat) return false;
   if (!Number.isFinite(latencyMs)) return false;
   const clamped = Math.max(1, Math.min(9999, Math.round(latencyMs)));
@@ -228,17 +288,30 @@ export function updateSeatLatency(
 }
 
 export function disconnectClient(state: RoomState, clientId: string): void {
+  const { teamSeats, teamTurnIndex } = ensureTeamState(state);
   const seatColor = getClientSeat(state, clientId);
   if (seatColor) {
-    const seat = state.seats[seatColor]!;
-    if (state.status === 'playing') {
-      // Keep seat reserved during an active game so they can reconnect
-      seat.connected = false;
-      seat.latencyMs = null;
-    } else {
-      // Free the chair in lobby/finished
-      state.seats[seatColor] = null;
-      state.rematchVotes[seatColor] = false;
+    const roster = teamSeats[seatColor];
+    const idx = roster.findIndex((s) => s.clientId === clientId);
+    if (idx !== -1) {
+      if (state.status === 'playing') {
+        roster[idx].connected = false;
+        roster[idx].latencyMs = null;
+        // If active relay player disconnected, skip cleanly forward to the next connected teammate in order!
+        if (teamTurnIndex[seatColor] === idx && roster.length > 1) {
+          for (let step = 1; step < roster.length; step++) {
+            const cand = (idx + step) % roster.length;
+            if (roster[cand].connected) {
+              teamTurnIndex[seatColor] = cand;
+              break;
+            }
+          }
+        }
+      } else {
+        roster.splice(idx, 1);
+        state.rematchVotes[seatColor] = false;
+      }
+      syncPrimarySeats(state);
     }
     return;
   }
@@ -255,29 +328,37 @@ export function sitOnChair(
   if (state.status === 'playing') {
     return { ok: false, error: 'Não é possível trocar de cadeira com a partida em andamento.' };
   }
+  const { teamSeats } = ensureTeamState(state);
+  const maxPerSide = state.config.teamRelay ? MAX_TEAM_SIZE : 1;
   const currentSeat = getClientSeat(state, clientId);
   if (currentSeat === color) {
     return { ok: true };
   }
-  if (state.seats[color] !== null) {
-    return { ok: false, error: 'Essa cadeira já está ocupada.' };
+  if (teamSeats[color].length >= maxPerSide) {
+    return {
+      ok: false,
+      error: state.config.teamRelay
+        ? `Este time já está completo (${MAX_TEAM_SIZE}/${MAX_TEAM_SIZE} jogadores).`
+        : 'Essa cadeira já está ocupada.',
+    };
   }
 
-  // Leave previous chair if switching sides
+  // Leave previous chair/team if switching sides
   if (currentSeat) {
-    state.seats[currentSeat] = null;
+    teamSeats[currentSeat] = teamSeats[currentSeat].filter((s) => s.clientId !== clientId);
   }
   delete state.spectators[clientId];
   // Remove any spectator bet made by this client if they decide to play!
   delete state.bets[clientId];
 
-  state.seats[color] = {
+  teamSeats[color].push({
     clientId,
     name: name.trim().slice(0, 24) || 'Jogador',
     tokenHash,
     ready: false,
     connected: true,
-  };
+  });
+  syncPrimarySeats(state);
 
   if (state.status === 'finished') {
     resetToLobby(state);
@@ -290,15 +371,18 @@ export function standFromChair(state: RoomState, clientId: string): { ok: boolea
   if (state.status === 'playing') {
     return { ok: false, error: 'Abandone a partida antes de levantar da cadeira.' };
   }
+  const { teamSeats } = ensureTeamState(state);
   const seatColor = getClientSeat(state, clientId);
   if (!seatColor) return { ok: true };
 
-  const seat = state.seats[seatColor]!;
-  state.seats[seatColor] = null;
+  const idx = teamSeats[seatColor].findIndex((s) => s.clientId === clientId);
+  if (idx === -1) return { ok: true };
+  const [removed] = teamSeats[seatColor].splice(idx, 1);
+  syncPrimarySeats(state);
   state.rematchVotes = { w: false, b: false };
   state.spectators[clientId] = {
     clientId,
-    name: seat.name,
+    name: removed.name,
     cheeringFor: null,
   };
   return { ok: true };
@@ -312,13 +396,15 @@ export function updateRoomConfig(
     modeId?: GameModeId;
     customFen?: string;
     kingOfTable?: boolean;
+    teamRelay?: boolean;
   }
 ): { ok: boolean; error?: string } {
   if (state.status === 'playing') {
     return { ok: false, error: 'Não dá para mudar o modo ou relógio durante a partida.' };
   }
+  const { teamSeats } = ensureTeamState(state);
   // Only seated players (or anyone if both chairs are empty) can adjust config
-  const hasAnySeated = Boolean(state.seats.w || state.seats.b);
+  const hasAnySeated = teamSeats.w.length > 0 || teamSeats.b.length > 0;
   if (hasAnySeated && !getClientSeat(state, clientId)) {
     return { ok: false, error: 'Apenas quem está sentado na mesa pode alterar as regras.' };
   }
@@ -329,6 +415,24 @@ export function updateRoomConfig(
 
   if (typeof patch.kingOfTable === 'boolean') {
     state.config.kingOfTable = patch.kingOfTable;
+  }
+
+  if (typeof patch.teamRelay === 'boolean') {
+    state.config.teamRelay = patch.teamRelay;
+    if (!patch.teamRelay) {
+      // Switching back to 1v1: move extra teammates gracefully back to spectators
+      for (const c of ['w', 'b'] as const) {
+        while (teamSeats[c].length > 1) {
+          const extra = teamSeats[c].pop()!;
+          state.spectators[extra.clientId] = {
+            clientId: extra.clientId,
+            name: extra.name,
+            cheeringFor: null,
+          };
+        }
+      }
+      syncPrimarySeats(state);
+    }
   }
 
   if (patch.modeId) {
@@ -349,9 +453,9 @@ export function updateRoomConfig(
     }
   }
 
-  // Anti-error safety: changing rules ALWAYS un-readies both players so nobody starts by surprise!
-  if (state.seats.w) state.seats.w.ready = false;
-  if (state.seats.b) state.seats.b.ready = false;
+  // Anti-error safety: changing rules ALWAYS un-readies all players so nobody starts by surprise!
+  for (const s of [...teamSeats.w, ...teamSeats.b]) s.ready = false;
+  syncPrimarySeats(state);
   resetToLobby(state);
 
   return { ok: true };
@@ -366,6 +470,7 @@ export function setSeatReady(
   if (state.status === 'playing') {
     return { ok: false, started: false, error: 'A partida já começou.' };
   }
+  const { teamSeats } = ensureTeamState(state);
   const color = getClientSeat(state, clientId);
   if (!color) {
     return { ok: false, started: false, error: 'Sente em uma cadeira primeiro.' };
@@ -374,9 +479,14 @@ export function setSeatReady(
     resetToLobby(state);
   }
 
-  state.seats[color]!.ready = ready;
+  const member = teamSeats[color].find((s) => s.clientId === clientId);
+  if (member) member.ready = ready;
+  syncPrimarySeats(state);
 
-  if (state.seats.w?.ready && state.seats.b?.ready) {
+  const whiteReady = teamSeats.w.length > 0 && teamSeats.w.every((s) => s.ready);
+  const blackReady = teamSeats.b.length > 0 && teamSeats.b.every((s) => s.ready);
+
+  if (whiteReady && blackReady) {
     startMatch(state, nowMs);
     return { ok: true, started: true };
   }
@@ -406,6 +516,11 @@ function startMatch(state: RoomState, nowMs: number): void {
     // Fresh randomized layout on rematch in Chess960!
     state.config.startFen = generateChess960Fen();
   }
+  const { teamTurnIndex } = ensureTeamState(state);
+  teamTurnIndex.w = 0;
+  teamTurnIndex.b = 0;
+  syncPrimarySeats(state);
+
   state.status = 'playing';
   state.fen = state.config.startFen;
   state.turn = getTurnFromFen(state.config.startFen);
@@ -483,33 +598,36 @@ function finishMatch(
   state.clock.turnStartedAt = null;
   state.drawOfferBy = null;
   state.takebackOfferBy = null;
-  if (state.seats.w) state.seats.w.ready = false;
-  if (state.seats.b) state.seats.b.ready = false;
+  const { teamSeats } = ensureTeamState(state);
+  for (const s of [...teamSeats.w, ...teamSeats.b]) s.ready = false;
   state.result = { winner, reason, finishedAt: nowMs };
   state.lastSettlements = settleBets(state, winner);
   state.bets = {};
 
-  // Optional "Rei da Mesa" (Winner Stays): rotate loser out and next queued spectator in!
-  if (state.config.kingOfTable && winner !== 'draw') {
+  // Optional "Rei da Mesa" (Winner Stays) — applies in 1v1 mode
+  if (state.config.kingOfTable && !state.config.teamRelay && winner !== 'draw') {
     const loserColor: Color = winner === 'w' ? 'b' : 'w';
     const nextChallenger = Object.values(state.spectators)[0];
-    const loserSeat = state.seats[loserColor];
+    const loserSeat = teamSeats[loserColor][0];
     if (nextChallenger && loserSeat) {
       delete state.spectators[nextChallenger.clientId];
-      state.seats[loserColor] = {
-        clientId: nextChallenger.clientId,
-        name: nextChallenger.name,
-        tokenHash: '',
-        ready: false,
-        connected: true,
-        latencyMs: null,
-      };
+      teamSeats[loserColor] = [
+        {
+          clientId: nextChallenger.clientId,
+          name: nextChallenger.name,
+          tokenHash: '',
+          ready: false,
+          connected: true,
+          latencyMs: null,
+        },
+      ];
       // Move loser to the back of the spectator queue
       state.spectators[loserSeat.clientId] = {
         clientId: loserSeat.clientId,
         name: loserSeat.name,
         cheeringFor: null,
       };
+      syncPrimarySeats(state);
     }
   }
 }
@@ -556,22 +674,56 @@ export function applyPlayerMove(
     return { ok: false, error: 'Não é a sua vez.' };
   }
 
+  const activeClientId = getActiveTurnClientId(state);
+  if (activeClientId && clientId !== activeClientId) {
+    const { teamSeats } = ensureTeamState(state);
+    const activeTeammate = teamSeats[seatColor].find((s) => s.clientId === activeClientId);
+    return {
+      ok: false,
+      error: activeTeammate
+        ? `Revezamento: agora é a vez de ${activeTeammate.name} jogar!`
+        : 'Aguarde sua vez no revezamento do time!',
+    };
+  }
+
   const applied = tryApplyMove(state.fen, from, to, promotion);
   if (!applied) {
     return { ok: false, error: 'Lance ilegal.' };
   }
 
-  // Update clock: deduct elapsed time and add increment
+  // Update clock: either per-move shot clock (resets to initialMs on every turn!) or standard chess clock
   if (!state.config.timeControl.unlimited) {
-    const rem = computeRemainingMs(state.clock, seatColor, nowMs);
-    state.clock.whiteMs = rem.whiteMs;
-    state.clock.blackMs = rem.blackMs;
-    if (seatColor === 'w') {
-      state.clock.whiteMs += state.config.timeControl.incrementMs;
+    if (state.config.timeControl.perMove) {
+      state.clock.whiteMs = state.config.timeControl.initialMs;
+      state.clock.blackMs = state.config.timeControl.initialMs;
     } else {
-      state.clock.blackMs += state.config.timeControl.incrementMs;
+      const rem = computeRemainingMs(state.clock, seatColor, nowMs);
+      state.clock.whiteMs = rem.whiteMs;
+      state.clock.blackMs = rem.blackMs;
+      if (seatColor === 'w') {
+        state.clock.whiteMs += state.config.timeControl.incrementMs;
+      } else {
+        state.clock.blackMs += state.config.timeControl.incrementMs;
+      }
     }
     state.clock.turnStartedAt = nowMs;
+  }
+
+  // Advance Squad Relay rotation to the next connected teammate on the side that just moved!
+  const { teamSeats, teamTurnIndex } = ensureTeamState(state);
+  const movedRoster = teamSeats[seatColor];
+  if (movedRoster.length > 1) {
+    const curIdx = teamTurnIndex[seatColor];
+    let nextIdx = (curIdx + 1) % movedRoster.length;
+    for (let step = 1; step <= movedRoster.length; step++) {
+      const cand = (curIdx + step) % movedRoster.length;
+      if (movedRoster[cand].connected) {
+        nextIdx = cand;
+        break;
+      }
+    }
+    teamTurnIndex[seatColor] = nextIdx;
+    syncPrimarySeats(state);
   }
 
   state.fen = applied.fenAfter;
@@ -810,10 +962,12 @@ export function requestRematch(
   state.rematchVotes[seatColor] = true;
 
   if (state.rematchVotes.w && state.rematchVotes.b) {
+    const { teamSeats } = ensureTeamState(state);
     if (swapSides) {
-      const prevW = state.seats.w;
-      state.seats.w = state.seats.b;
-      state.seats.b = prevW;
+      const prevW = teamSeats.w;
+      teamSeats.w = teamSeats.b;
+      teamSeats.b = prevW;
+      syncPrimarySeats(state);
     }
     startMatch(state, nowMs);
     return { ok: true, started: true };

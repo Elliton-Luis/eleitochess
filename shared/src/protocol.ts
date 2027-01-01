@@ -24,6 +24,7 @@ export type ClientMessage =
       modeId?: GameModeId;
       customFen?: string;
       kingOfTable?: boolean;
+      teamRelay?: boolean;
     }
   | {
       type: 'move';
@@ -77,6 +78,8 @@ export type ServerMessage =
       status: GameStatus;
       result: GameResult | null;
       lastSettlements: BetSettlement[];
+      teamTurnIndex?: { w: number; b: number };
+      activeTurnClientId?: string | null;
       serverNow: number;
     }
   | {

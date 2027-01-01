@@ -6,6 +6,7 @@ import {
   computeRemainingMs,
   createRoomState,
   disconnectClient,
+  getActiveTurnClientId,
   getClientSeat,
   giveTimeToOpponent,
   isValidRoomCode,
@@ -377,6 +378,7 @@ export class ChessRoomDO extends DurableObject<Env> {
           modeId: msg.modeId,
           customFen: msg.customFen,
           kingOfTable: msg.kingOfTable,
+          teamRelay: msg.teamRelay,
         });
         if (!res.ok) {
           this.send(ws, { type: 'error', message: res.error ?? 'Erro ao atualizar regras.' });
@@ -420,6 +422,10 @@ export class ChessRoomDO extends DurableObject<Env> {
             status: state.status,
             result: state.result,
             lastSettlements: state.lastSettlements,
+            teamTurnIndex: state.teamTurnIndex
+              ? { ...state.teamTurnIndex }
+              : { w: 0, b: 0 },
+            activeTurnClientId: getActiveTurnClientId(state),
             serverNow: now,
           });
         } else {

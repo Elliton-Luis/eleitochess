@@ -55,6 +55,7 @@ export interface UseChessRoomResult {
     modeId?: GameModeId;
     customFen?: string;
     kingOfTable?: boolean;
+    teamRelay?: boolean;
   }) => void;
   sendMove: (from: string, to: string, promotion?: Exclude<PieceSymbol, 'p' | 'k'>) => void;
   resign: () => void;
@@ -114,9 +115,11 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
 
   const mySeat: Color | null =
     roomState && clientId
-      ? roomState.seats.w?.clientId === clientId
+      ? roomState.teamSeats?.w?.some((s) => s.clientId === clientId) ||
+        roomState.seats.w?.clientId === clientId
         ? 'w'
-        : roomState.seats.b?.clientId === clientId
+        : roomState.teamSeats?.b?.some((s) => s.clientId === clientId) ||
+            roomState.seats.b?.clientId === clientId
           ? 'b'
           : null
       : null;
@@ -247,6 +250,17 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
                       b: prev.seats.b ? { ...prev.seats.b, ready: false } : null,
                     }
                   : prev.seats,
+                teamSeats: finished
+                  ? {
+                      w: (prev.teamSeats?.w ?? []).map((s) => ({ ...s, ready: false })),
+                      b: (prev.teamSeats?.b ?? []).map((s) => ({ ...s, ready: false })),
+                    }
+                  : prev.teamSeats,
+                teamTurnIndex: msg.teamTurnIndex ?? prev.teamTurnIndex,
+                activeTurnClientId:
+                  msg.activeTurnClientId !== undefined
+                    ? msg.activeTurnClientId
+                    : prev.activeTurnClientId,
                 moves: nextMoves,
                 serverNow: msg.serverNow,
               };
@@ -394,6 +408,7 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
       modeId?: GameModeId;
       customFen?: string;
       kingOfTable?: boolean;
+      teamRelay?: boolean;
     }) => send({ type: 'update-config', ...patch }),
     [send]
   );

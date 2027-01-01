@@ -25,6 +25,7 @@ interface TimeConfigModalProps {
     modeId: GameModeId;
     customFen?: string;
     kingOfTable?: boolean;
+    teamRelay?: boolean;
   }) => void;
   onClose: () => void;
 }
@@ -48,9 +49,11 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
 }) => {
   const [tab, setTab] = useState<'mode' | 'time'>(initialTab);
   const [kingOfTable, setKingOfTable] = useState<boolean>(Boolean(config.kingOfTable));
+  const [teamRelay, setTeamRelay] = useState<boolean>(Boolean(config.teamRelay));
+  const [perMove, setPerMove] = useState<boolean>(Boolean(config.timeControl.perMove));
   const [unlimited, setUnlimited] = useState(config.timeControl.unlimited);
   const initSec = Math.round(config.timeControl.initialMs / 1000);
-  const isPresetBase = !unlimited && [60, 300, 600].includes(initSec);
+  const isPresetBase = !unlimited && !perMove && [60, 300, 600].includes(initSec);
 
   const [baseUnit, setBaseUnit] = useState<'min' | 'sec'>(
     !unlimited && (initSec < 60 || initSec % 60 !== 0) ? 'sec' : 'min'
@@ -94,14 +97,25 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
   const currentTc: TimeControlConfig = sanitizeTimeControl({
     unlimited,
     initialMs: (baseUnit === 'min' ? baseValue * 60 : baseValue) * 1000,
-    incrementMs: unlimited ? 0 : incSec * 1000,
+    incrementMs: unlimited || perMove ? 0 : incSec * 1000,
+    perMove: unlimited ? false : perMove,
   });
 
   const selectPresetMinutes = (min: number) => {
     setUnlimited(false);
+    setPerMove(false);
     setCustomBaseOpen(false);
     setBaseUnit('min');
     setBaseValue(min);
+  };
+
+  const selectShotClock15s = () => {
+    setUnlimited(false);
+    setPerMove(true);
+    setCustomBaseOpen(false);
+    setBaseUnit('sec');
+    setBaseValue(15);
+    setIncSec(0);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -114,12 +128,13 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
         modeId: 'custom',
         customFen: check.normalizedFen,
         kingOfTable,
+        teamRelay,
       });
       onClose();
       return;
     }
 
-    onApply({ timeControl: currentTc, modeId, kingOfTable });
+    onApply({ timeControl: currentTc, modeId, kingOfTable, teamRelay });
     onClose();
   };
 
@@ -176,20 +191,45 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
               </div>
 
               {showKingOfTableOption && (
-                <label className="checkbox-card king-of-table-toggle">
-                  <input
-                    type="checkbox"
-                    checked={kingOfTable}
-                    onChange={(e) => setKingOfTable(e.target.checked)}
-                  />
-                  <div>
-                    <strong>👑 Modo Rei da Mesa (Quem ganha fica — opcional)</strong>
-                    <div className="muted-text text-sm">
-                      Desativado por padrão. Quando ligado, quem perde vai para a fila da torcida e
-                      o próximo espectador assume a cadeira automaticamente!
+                <div className="stack-xs">
+                  <label className="checkbox-card king-of-table-toggle">
+                    <input
+                      type="checkbox"
+                      checked={teamRelay}
+                      onChange={(e) => {
+                        const next = e.target.checked;
+                        setTeamRelay(next);
+                        if (next) {
+                          setKingOfTable(false);
+                          selectShotClock15s();
+                        }
+                      }}
+                    />
+                    <div>
+                      <strong>🤝 Modo Revezamento em Times (até 3v3 = 6 jogadores!)</strong>
+                      <div className="muted-text text-sm">
+                        Dois times de até 3 amigos compartilham o mesmo tabuleiro alternando quem faz
+                        cada lance! Ao ativar, já sugere ⚡ 15s por lance (você pode mudar na aba Relógio).
+                      </div>
                     </div>
-                  </div>
-                </label>
+                  </label>
+
+                  <label className="checkbox-card king-of-table-toggle">
+                    <input
+                      type="checkbox"
+                      checked={kingOfTable}
+                      disabled={teamRelay}
+                      onChange={(e) => setKingOfTable(e.target.checked)}
+                    />
+                    <div>
+                      <strong>👑 Modo Rei da Mesa (Quem ganha fica — opcional 1v1)</strong>
+                      <div className="muted-text text-sm">
+                        Desativado por padrão. Quando ligado, quem perde vai para a fila da torcida e
+                        o próximo espectador assume a cadeira automaticamente!
+                      </div>
+                    </div>
+                  </label>
+                </div>
               )}
 
               {/* Board is ALWAYS visible showing the exact selected mode & editable in 1 click! */}
@@ -220,7 +260,11 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
                 <div className="speed-grid-3">
                   {SPEED_OPTIONS.map((opt) => {
                     const active =
-                      !unlimited && !customBaseOpen && baseUnit === 'min' && baseValue === opt.minutes;
+                      !unlimited &&
+                      !perMove &&
+                      !customBaseOpen &&
+                      baseUnit === 'min' &&
+                      baseValue === opt.minutes;
                     return (
                       <button
                         key={opt.minutes}
@@ -235,12 +279,23 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
                   })}
                 </div>
 
+                <button
+                  type="button"
+                  className={`pill-choice pill-choice-row ${
+                    !unlimited && perMove && baseUnit === 'sec' && baseValue === 15 ? 'active' : ''
+                  }`}
+                  onClick={selectShotClock15s}
+                >
+                  <strong>⚡ 15s por lance (Shot Clock · ideal pro 3v3!)</strong>
+                </button>
+
                 <div className="two-col">
                   <button
                     type="button"
                     className={`pill-choice pill-choice-row ${unlimited ? 'active' : ''}`}
                     onClick={() => {
                       setUnlimited(true);
+                      setPerMove(false);
                       setCustomBaseOpen(false);
                     }}
                   >
@@ -257,6 +312,26 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
                     <strong>🎛️ Personalizar tempo</strong>
                   </button>
                 </div>
+
+                {!unlimited && (
+                  <label className="checkbox-card">
+                    <input
+                      type="checkbox"
+                      checked={perMove}
+                      onChange={(e) => {
+                        setPerMove(e.target.checked);
+                        if (e.target.checked) setIncSec(0);
+                      }}
+                    />
+                    <div>
+                      <strong>⚡ Tempo por lance (Shot Clock)</strong>
+                      <div className="muted-text text-sm">
+                        O relógio reseta para {baseValue} {baseUnit === 'min' ? 'min' : 'seg'} a cada
+                        jogada! Se acabar na sua vez, o time perde no tempo.
+                      </div>
+                    </div>
+                  </label>
+                )}
 
                 {!unlimited && customBaseOpen && (
                   <div className="inline-custom-box">
@@ -288,7 +363,7 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
               </div>
 
               {/* Section 2: Increment — Clean Pills (Nenhum first, ZERO checkboxes!) */}
-              {!unlimited && (
+              {!unlimited && !perMove && (
                 <div className="clock-section stack-sm">
                   <h3>➕ Tempo extra por lance</h3>
                   <div className="inc-pill-grid">

@@ -815,10 +815,26 @@ export const TableView: React.FC<TableViewProps> = ({
     roomState.config.modeId === 'custom'
       ? 'Personalizado'
       : getModePreset(roomState.config.modeId).shortLabel;
-  const mySeatObj = mySeat ? roomState.seats[mySeat] : null;
+  const isTeamRelay = Boolean(roomState.config.teamRelay);
+  const whiteRoster = roomState.teamSeats?.w ?? (roomState.seats.w ? [roomState.seats.w] : []);
+  const blackRoster = roomState.teamSeats?.b ?? (roomState.seats.b ? [roomState.seats.b] : []);
+  const mySeatObj = mySeat
+    ? (mySeat === 'w' ? whiteRoster : blackRoster).find((s) => s.clientId === room.clientId) ??
+      roomState.seats[mySeat]
+    : null;
+  const activeTurnRoster = roomState.turn === 'w' ? whiteRoster : blackRoster;
+  const activeTurnPlayer =
+    activeTurnRoster.find((s) => s.clientId === roomState.activeTurnClientId) ??
+    roomState.seats[roomState.turn];
+  const isMyRelayTurn = Boolean(
+    roomState.status === 'playing' &&
+      mySeat &&
+      roomState.turn === mySeat &&
+      (!isTeamRelay || !roomState.activeTurnClientId || roomState.activeTurnClientId === room.clientId)
+  );
   const canEditConfig =
     roomState.status !== 'playing' &&
-    (mySeat !== null || (!roomState.seats.w && !roomState.seats.b));
+    (mySeat !== null || (whiteRoster.length === 0 && blackRoster.length === 0));
 
   const opponentOfferedTakeback = Boolean(
     mySeat && roomState.takebackOfferBy && roomState.takebackOfferBy !== mySeat
@@ -836,8 +852,11 @@ export const TableView: React.FC<TableViewProps> = ({
   const myAssistVote = Boolean(mySeat && roomState.assistVotes?.[mySeat]);
 
   const renderPlayerCard = (color: Color, compact = false) => {
-    const seat = roomState.seats[color];
+    const roster = color === 'w' ? whiteRoster : blackRoster;
+    const seat = roomState.seats[color] ?? roster[0] ?? null;
     const isTurn = roomState.status === 'playing' && roomState.turn === color;
+    const activeIdx = roomState.teamTurnIndex?.[color] ?? 0;
+    const activeMember = roster.length > 0 ? roster[activeIdx % roster.length] : seat;
     const ms = color === 'w' ? displayClock.whiteMs : displayClock.blackMs;
     const isLowTime =
       !roomState.config.timeControl.unlimited &&
@@ -866,18 +885,20 @@ export const TableView: React.FC<TableViewProps> = ({
             <div className="player-meta">
               <div className="player-name-row">
                 <strong>
-                  {seat.name}
-                  {isMine ? ' · Você' : ''}
+                  {isTeamRelay && roster.length > 1
+                    ? `${color === 'w' ? 'Time Brancas' : 'Time Pretas'} (${roster.length}/3)`
+                    : `${activeMember?.name ?? seat.name}${isMine ? ' · Você' : ''}`}
                 </strong>
                 {(() => {
-                  if (!seat.connected) {
+                  const targetSeat = activeMember ?? seat;
+                  if (!targetSeat.connected) {
                     return (
                       <span className="conn-pill conn-offline" title="Desconectado / reconectando no 4G">
                         🔴 Offline
                       </span>
                     );
                   }
-                  const lat = seat.latencyMs ?? (isMine ? room.latencyMs : null);
+                  const lat = targetSeat.latencyMs ?? (isMine ? room.latencyMs : null);
                   if (lat === null || lat === undefined) {
                     return (
                       <span className="conn-pill conn-good" title="Conectado">
@@ -894,10 +915,33 @@ export const TableView: React.FC<TableViewProps> = ({
                   );
                 })()}
               </div>
+              {isTeamRelay && roster.length > 0 && (
+                <div className="relay-roster-strip">
+                  {roster.map((m, idx) => {
+                    const isNextUp = activeIdx % roster.length === idx;
+                    const isMe = m.clientId === room.clientId;
+                    return (
+                      <span
+                        key={m.clientId}
+                        className={`relay-member-chip ${
+                          isNextUp && isTurn ? 'is-live-mover' : isNextUp ? 'is-next-mover' : ''
+                        }`}
+                      >
+                        {isNextUp ? (isTurn ? '▶ ' : '• ') : ''}
+                        {m.name}
+                        {isMe ? ' (Você)' : ''}
+                        {roomState.status === 'lobby' ? (m.ready ? ' ✅' : ' ⏳') : ''}
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
               {roomState.status === 'lobby' ? (
-                <small className="muted-text">
-                  {seat.ready ? '✅ Pronto' : '⏳ Aguardando'}
-                </small>
+                !isTeamRelay && (
+                  <small className="muted-text">
+                    {seat.ready ? '✅ Pronto' : '⏳ Aguardando'}
+                  </small>
+                )
               ) : (
                 <div className="captured-strip">
                   {capturedList.slice(0, 10).map((sym, i) => (
@@ -949,9 +993,13 @@ export const TableView: React.FC<TableViewProps> = ({
   };
 
   const totalInRoom =
-    (roomState.seats.w ? 1 : 0) + (roomState.seats.b ? 1 : 0) + roomState.spectators.length;
+    whiteRoster.length + blackRoster.length + roomState.spectators.length;
   const isStrictSpectator =
-    !mySeat && (roomState.status === 'playing' || Boolean(roomState.seats.w && roomState.seats.b));
+    !mySeat &&
+    (roomState.status === 'playing' ||
+      (isTeamRelay
+        ? whiteRoster.length >= 3 && blackRoster.length >= 3
+        : Boolean(roomState.seats.w && roomState.seats.b)));
 
   const renderLayerContent = (active: LayerTab) => {
     if (active === 'emotes') {
@@ -1100,24 +1148,92 @@ export const TableView: React.FC<TableViewProps> = ({
               </div>
             </div>
 
-            {roomState.config.kingOfTable && (
+            {roomState.config.kingOfTable && !isTeamRelay && (
               <div className="king-table-active-pill">
                 👑 <strong>Rei da Mesa ATIVO</strong> — quem ganha fica, quem perde vai para a fila!
               </div>
             )}
 
-            {isStrictSpectator ? (
+            {/* Quick 1-click Squad 3v3 Relay toggle in Lobby! */}
+            {canEditConfig && (
+              <button
+                type="button"
+                className={`btn btn-xs ${isTeamRelay ? 'btn-primary' : 'btn-secondary'}`}
+                onClick={() =>
+                  room.updateConfig(
+                    isTeamRelay
+                      ? { teamRelay: false }
+                      : {
+                          teamRelay: true,
+                          kingOfTable: false,
+                          timeControl: { initialMs: 15_000, incrementMs: 0, unlimited: false, perMove: true },
+                        }
+                  )
+                }
+              >
+                {isTeamRelay
+                  ? '🤝 Revezamento 3v3 ATIVO (voltar pra 1v1)'
+                  : '🤝 Ativar Revezamento em Times (até 3v3 · ⚡ 15s/lance)'}
+              </button>
+            )}
+
+            {isTeamRelay && (
+              <div className="relay-lobby-card stack-xs">
+                <div className="row-wrap align-center" style={{ justifyContent: 'space-between' }}>
+                  <strong>🤝 Times Revezamento (até 3v3)</strong>
+                  <span className="badge-subtle">Alterna jogador a cada lance!</span>
+                </div>
+                <div className="two-col">
+                  <div className="relay-team-box stack-xs">
+                    <small>⬜ Brancas ({whiteRoster.length}/3)</small>
+                    {whiteRoster.map((m, i) => (
+                      <span key={m.clientId} className="relay-member-line">
+                        #{i + 1} {m.name} {m.ready ? '✅' : '⏳'}
+                      </span>
+                    ))}
+                    {whiteRoster.length < 3 && mySeat !== 'w' && (
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-xs"
+                        onClick={() => room.sit('w')}
+                      >
+                        + Entrar Brancas
+                      </button>
+                    )}
+                  </div>
+                  <div className="relay-team-box stack-xs">
+                    <small>⬛ Pretas ({blackRoster.length}/3)</small>
+                    {blackRoster.map((m, i) => (
+                      <span key={m.clientId} className="relay-member-line">
+                        #{i + 1} {m.name} {m.ready ? '✅' : '⏳'}
+                      </span>
+                    ))}
+                    {blackRoster.length < 3 && mySeat !== 'b' && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-xs"
+                        onClick={() => room.sit('b')}
+                      >
+                        + Entrar Pretas
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {!isTeamRelay && isStrictSpectator ? (
               <div className="spectator-only-banner">
                 👀 <strong>Modo Espectador</strong> — As 2 cadeiras estão ocupadas. Você pode
                 assistir e reagir com memes e torcida (até {MAX_SPECTATORS} espectadores).
               </div>
-            ) : (
+            ) : !isTeamRelay ? (
               <p className="muted-text text-sm" style={{ margin: 0 }}>
                 {!roomState.seats.w || !roomState.seats.b
                   ? 'Sente em uma cadeira livre. A partida só inicia quando ambos estiverem prontos.'
                   : 'Ambos sentados! Clique em Pronto para iniciar.'}
               </p>
-            )}
+            ) : null}
 
             {mySeat && mySeatObj && (
               <div className="stack-xs">
@@ -1840,6 +1956,34 @@ export const TableView: React.FC<TableViewProps> = ({
             renderPlayerCard(topColor)
           )}
 
+          {roomState.status === 'playing' && isTeamRelay && (
+            <div
+              className={`relay-turn-banner ${
+                isMyRelayTurn
+                  ? 'is-my-turn'
+                  : mySeat && roomState.turn === mySeat
+                    ? 'is-teammate-turn'
+                    : 'is-enemy-turn'
+              }`}
+            >
+              {isMyRelayTurn ? (
+                <span>
+                  🎯 <strong>É A SUA VEZ NO REVEZAMENTO!</strong> Faça o lance do time agora!
+                </span>
+              ) : mySeat && roomState.turn === mySeat ? (
+                <span>
+                  👀 Vez do seu colega <strong>{activeTurnPlayer?.name ?? '...'}</strong> — desenhe
+                  setas para ajudar!
+                </span>
+              ) : (
+                <span>
+                  ⏳ Vez de <strong>{activeTurnPlayer?.name ?? '...'}</strong> (
+                  {roomState.turn === 'w' ? 'Time Brancas' : 'Time Pretas'})
+                </span>
+              )}
+            </div>
+          )}
+
           {roomState.status === 'playing' && roomState.config.modeId === 'fog-of-war' && (
             <div className="fog-active-banner">
               <span>
@@ -1892,7 +2036,17 @@ export const TableView: React.FC<TableViewProps> = ({
                 fen={boardFen}
                 turn={getTurnFromFen(boardFen)}
                 orientation={orientation}
-                mySeat={canSandbox ? getTurnFromFen(boardFen) : mySeat}
+                mySeat={
+                  canSandbox
+                    ? getTurnFromFen(boardFen)
+                    : isTeamRelay &&
+                        roomState.status === 'playing' &&
+                        mySeat &&
+                        roomState.turn === mySeat &&
+                        !isMyRelayTurn
+                      ? null
+                      : mySeat
+                }
                 isPlaying={canSandbox ? true : roomState.status === 'playing'}
                 viewOnly={false}
                 drawMode={drawMode}

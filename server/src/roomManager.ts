@@ -7,6 +7,7 @@ import {
   computeRemainingMs,
   createRoomState,
   disconnectClient,
+  getActiveTurnClientId,
   getClientSeat,
   giveTimeToOpponent,
   isValidRoomCode,
@@ -265,6 +266,7 @@ export class RoomManager {
           modeId: msg.modeId,
           customFen: msg.customFen,
           kingOfTable: msg.kingOfTable,
+          teamRelay: msg.teamRelay,
         });
         if (!res.ok) {
           this.send(ws, { type: 'error', message: res.error ?? 'Erro ao atualizar regras.' });
@@ -307,6 +309,10 @@ export class RoomManager {
             status: room.state.status,
             result: room.state.result,
             lastSettlements: room.state.lastSettlements,
+            teamTurnIndex: room.state.teamTurnIndex
+              ? { ...room.state.teamTurnIndex }
+              : { w: 0, b: 0 },
+            activeTurnClientId: getActiveTurnClientId(room.state),
             serverNow: now,
           });
         } else {
