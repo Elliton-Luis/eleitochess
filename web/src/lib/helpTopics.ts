@@ -321,13 +321,15 @@ export const HELP_TOPICS: ReadonlyArray<HelpTopic> = [
       'Personalize tabuleiro, peças, pacotes de áudio real gravado e instale o EleitoChess como aplicativo no celular.',
     bullets: [
       '13 temas com prévia ao vivo 4×4 (Apple Glass P&B, Madeira, Pedra, Medieval, Daltonismo) + 10 estilos de peças + 5 pacotes de som com testador ao vivo.',
+      '✨ Temas gerados por IA: na aba "Personalizar (IA)" você copia um prompt pronto para ChatGPT, Gemini ou Claude gerar um pacote JSON exclusivo — importe e salve direto no navegador!',
       '📱 Modo Anti-Missclick (confirmar lance), 📳 Vibração leve (Haptics) e 🔒 Wake Lock (não apagar tela) na aba Sons & Celular.',
       '📸 Gere Cards PNG prontos pro WhatsApp tanto da Partida quanto do Histórico Geral do Jogador (Vitórias, Derrotas, 🎯 Maior Vítima e 😈 Maior Inimigo)!',
     ],
     keywords: [
       'tema', 'temas', 'visual', 'apple', 'glass', 'vidro', 'daltonico', 'daltonismo', 'acessibilidade',
       'madeira', 'pedra', 'medieval', 'peca', 'pecas', 'skin', '3d', 'som', 'sons', 'audio', 'mutar',
-      'vitoria', 'volume', 'pwa', 'instalar', 'app', 'aplicativo', 'coordenadas',
+      'vitoria', 'volume', 'pwa', 'instalar', 'app', 'aplicativo', 'coordenadas', 'ia', 'prompt',
+      'importar', 'json', 'chatgpt', 'gemini', 'claude', 'personalizar tema', 'criar tema',
     ],
   },
   {

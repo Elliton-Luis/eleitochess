@@ -1,6 +1,16 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { Color, PieceSymbol } from '@eleitochess/shared';
 import { ChessPieceSvg } from '../board/pieces.tsx';
+import {
+  AI_IDEA_CHIPS,
+  buildAiThemePrompt,
+  deleteCustomTheme,
+  exportThemeAsPackJson,
+  loadCustomThemes,
+  parseAiThemePack,
+  SAMPLE_AI_PACKS,
+  saveCustomTheme,
+} from '../lib/aiThemes.ts';
 import {
   loadDevicePrefs,
   saveDevicePrefs,
@@ -84,12 +94,73 @@ const SAMPLE_BOARD: Array<{
 ];
 
 export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, onClose }) => {
-  const [tab, setTab] = useState<'themes' | 'pieces' | 'audio'>('themes');
+  const [tab, setTab] = useState<'themes' | 'pieces' | 'ai' | 'audio'>('themes');
   const [showMoreThemes, setShowMoreThemes] = useState(false);
   const [showColorEditor, setShowColorEditor] = useState(false);
+  const [customThemes, setCustomThemes] = useState<EleitoTheme[]>(() => loadCustomThemes());
+  const [aiIdea, setAiIdea] = useState('');
+  const [showPromptPreview, setShowPromptPreview] = useState(false);
+  const [aiJsonInput, setAiJsonInput] = useState('');
   const [sound, setSound] = useState<SoundSettings>(() => loadSoundSettings());
   const [devicePrefs, setDevicePrefs] = useState<DevicePrefs>(() => loadDevicePrefs());
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  const flashFeedback = (msg: string) => {
+    setFeedback(msg);
+    window.setTimeout(() => setFeedback(null), 2600);
+  };
+
+  const aiPromptText = useMemo(() => buildAiThemePrompt(aiIdea), [aiIdea]);
+  const aiParseResult = useMemo(
+    () => (aiJsonInput.trim() ? parseAiThemePack(aiJsonInput) : null),
+    [aiJsonInput]
+  );
+
+  const copyAiPrompt = async () => {
+    try {
+      await navigator.clipboard.writeText(aiPromptText);
+      flashFeedback('🤖 Prompt copiado! Cole no ChatGPT, Gemini ou Claude e traga o JSON de volta.');
+    } catch {
+      setShowPromptPreview(true);
+      flashFeedback('Selecione e copie o texto do prompt abaixo.');
+    }
+  };
+
+  const handleImportAiTheme = (saveToLibrary: boolean) => {
+    const res = parseAiThemePack(aiJsonInput);
+    if (!res.ok) {
+      flashFeedback(`⚠️ ${res.error}`);
+      return;
+    }
+    if (saveToLibrary) {
+      const updated = saveCustomTheme(res.theme);
+      setCustomThemes(updated);
+      onChangeTheme(res.theme);
+      setAiJsonInput('');
+      flashFeedback(`✨ Tema "${res.theme.name}" salvo no navegador e aplicado!`);
+    } else {
+      onChangeTheme(res.theme);
+      flashFeedback(`👁️ Prévia de "${res.theme.name}" aplicada! Clique em Salvar para guardar.`);
+    }
+  };
+
+  const handleDeleteCustomTheme = (id: string, name: string) => {
+    const updated = deleteCustomTheme(id);
+    setCustomThemes(updated);
+    if (theme.id === id) {
+      onChangeTheme(PRESET_THEMES[0]);
+    }
+    flashFeedback(`🗑️ Tema "${name}" removido.`);
+  };
+
+  const handleCopyCustomJson = async (item: EleitoTheme) => {
+    try {
+      await navigator.clipboard.writeText(exportThemeAsPackJson(item));
+      flashFeedback(`📤 JSON de "${item.name}" copiado! Envie pra qualquer amigo importar.`);
+    } catch {
+      flashFeedback('Não foi possível copiar o JSON.');
+    }
+  };
 
   const updateDevicePref = (patch: Partial<DevicePrefs>) => {
     const next = saveDevicePrefs({ ...devicePrefs, ...patch });
@@ -119,11 +190,10 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
 
   const exportTheme = async () => {
     try {
-      await navigator.clipboard.writeText(JSON.stringify(theme, null, 2));
-      setFeedback('Tema JSON copiado!');
-      window.setTimeout(() => setFeedback(null), 2200);
+      await navigator.clipboard.writeText(exportThemeAsPackJson(theme));
+      flashFeedback('📋 Pacote JSON do tema atual copiado!');
     } catch {
-      setFeedback('Não foi possível copiar o tema.');
+      flashFeedback('Não foi possível copiar o tema.');
     }
   };
 
@@ -231,6 +301,13 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
           </button>
           <button
             type="button"
+            className={tab === 'ai' ? 'active' : ''}
+            onClick={() => setTab('ai')}
+          >
+            ✨ Personalizar (IA)
+          </button>
+          <button
+            type="button"
             className={tab === 'pieces' ? 'active' : ''}
             onClick={() => setTab('pieces')}
           >
@@ -248,10 +325,77 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
         <div className="modal-body stack-md">
           {feedback && <div className="info-banner">{feedback}</div>}
 
-          {(tab === 'themes' || tab === 'pieces') && renderLiveExampleBoard()}
+          {(tab === 'themes' || tab === 'pieces' || tab === 'ai') && renderLiveExampleBoard()}
 
           {tab === 'themes' && (
             <>
+              <button
+                type="button"
+                className="ai-theme-cta-banner"
+                onClick={() => setTab('ai')}
+              >
+                <div className="stack-xs" style={{ textAlign: 'left' }}>
+                  <strong>✨ Criar / Importar Tema com IA (ChatGPT, Gemini, Claude)</strong>
+                  <small className="muted-text">
+                    Copie nosso prompt pronto, peça o estilo que imaginar à sua IA e importe o pacote salvo no navegador!
+                  </small>
+                </div>
+                <span className="btn btn-primary btn-xs">Personalizar →</span>
+              </button>
+
+              {customThemes.length > 0 && (
+                <div className="section-block stack-sm">
+                  <h3>✨ Meus Temas Salvos ({customThemes.length})</h3>
+                  <div className="theme-preset-grid">
+                    {customThemes.map((item) => (
+                      <div
+                        key={item.id}
+                        className={`theme-preset-card custom-theme-card ${
+                          theme.id === item.id ? 'active' : ''
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          className="custom-theme-main-btn"
+                          onClick={() => onChangeTheme({ ...item })}
+                        >
+                          <div className="mini-board-swatch">
+                            <span style={{ background: item.boardLight }} />
+                            <span style={{ background: item.boardDark }} />
+                            <span style={{ background: item.boardDark }} />
+                            <span style={{ background: item.boardLight }} />
+                          </div>
+                          <div className="theme-preset-info">
+                            <strong>{item.name}</strong>
+                            <small className="muted-text" style={{ fontSize: '0.68rem' }}>
+                              {item.badge || '✨ Tema IA'}
+                            </small>
+                          </div>
+                        </button>
+                        <div className="custom-theme-actions">
+                          <button
+                            type="button"
+                            className="icon-mini-btn"
+                            title="Copiar JSON para compartilhar"
+                            onClick={() => void handleCopyCustomJson(item)}
+                          >
+                            📤
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-mini-btn danger"
+                            title="Excluir tema salvo"
+                            onClick={() => handleDeleteCustomTheme(item.id, item.name)}
+                          >
+                            🗑️
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="section-block stack-sm">
                 <h3>Temas em Destaque (cada tema traz peças e textura próprias)</h3>
                 <div className="theme-preset-grid">{featuredThemes.map(renderThemeCard)}</div>
@@ -292,24 +436,253 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
                 </button>
 
                 {showColorEditor && (
-                  <div className="color-picker-grid">
-                    {COLOR_FIELDS.map(({ key, label }) => (
-                      <label key={key} className="color-picker-item">
-                        <span>{label}</span>
-                        <div className="color-input-wrap">
-                          <input
-                            type="color"
-                            value={String(theme[key])}
-                            onChange={(e) => updateColor(key, e.target.value)}
-                          />
-                          <code className="mono">{String(theme[key])}</code>
-                        </div>
-                      </label>
-                    ))}
+                  <div className="stack-sm">
+                    <div className="color-picker-grid">
+                      {COLOR_FIELDS.map(({ key, label }) => (
+                        <label key={key} className="color-picker-item">
+                          <span>{label}</span>
+                          <div className="color-input-wrap">
+                            <input
+                              type="color"
+                              value={String(theme[key])}
+                              onChange={(e) => updateColor(key, e.target.value)}
+                            />
+                            <code className="mono">{String(theme[key])}</code>
+                          </div>
+                        </label>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-xs"
+                      onClick={() => {
+                        const saved: EleitoTheme = {
+                          ...theme,
+                          id: `custom-${Date.now().toString(36)}`,
+                          name: theme.name === 'Personalizado' ? `Meu Tema #${customThemes.length + 1}` : theme.name,
+                          category: 'custom',
+                          badge: '🖌️ Custom',
+                        };
+                        setCustomThemes(saveCustomTheme(saved));
+                        onChangeTheme(saved);
+                        flashFeedback(`💾 "${saved.name}" salvo nos Meus Temas!`);
+                      }}
+                    >
+                      💾 Salvar essas cores nos Meus Temas
+                    </button>
                   </div>
                 )}
               </div>
             </>
+          )}
+
+          {tab === 'ai' && (
+            <div className="stack-md">
+              {/* Step 1: Teach any AI to build an EleitoChess theme pack */}
+              <div className="section-block ai-step-card stack-sm">
+                <div className="row-wrap align-center" style={{ justifyContent: 'space-between' }}>
+                  <h3>1️⃣ Gere um pacote usando qualquer IA</h3>
+                  <span className="badge-subtle">ChatGPT · Gemini · Claude</span>
+                </div>
+                <small className="muted-text">
+                  Descreva o visual que você quer (opcional) e copie o prompt pronto. Ele ensina a IA a devolver o JSON exato com cores, contraste, peças e textura do EleitoChess!
+                </small>
+
+                <input
+                  type="text"
+                  className="text-input"
+                  placeholder="Ex: Cyberpunk neon roxo, Castelo medieval de gelo, Samurai dourado..."
+                  value={aiIdea}
+                  maxLength={90}
+                  onChange={(e) => setAiIdea(e.target.value)}
+                />
+
+                <div className="row-wrap gap-xs">
+                  {AI_IDEA_CHIPS.map((chip) => (
+                    <button
+                      key={chip.label}
+                      type="button"
+                      className={`chip-btn chip-xs ${aiIdea === chip.idea ? 'active' : ''}`}
+                      onClick={() => setAiIdea(chip.idea)}
+                    >
+                      {chip.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="row-wrap gap-xs">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm flex-1"
+                    onClick={() => void copyAiPrompt()}
+                  >
+                    📋 Copiar Prompt Mestre pra IA
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setShowPromptPreview((v) => !v)}
+                  >
+                    {showPromptPreview ? '🙈 Esconder Prompt' : '👁️ Ver Prompt'}
+                  </button>
+                </div>
+
+                {showPromptPreview && (
+                  <pre className="ai-prompt-preview mono">{aiPromptText}</pre>
+                )}
+              </div>
+
+              {/* Step 2: Paste & Import safely into localStorage */}
+              <div className="section-block ai-step-card stack-sm">
+                <div className="row-wrap align-center" style={{ justifyContent: 'space-between' }}>
+                  <h3>2️⃣ Cole o pacote JSON e importe</h3>
+                  <div className="row-wrap gap-xs">
+                    {SAMPLE_AI_PACKS.map((sample) => (
+                      <button
+                        key={sample.label}
+                        type="button"
+                        className="chip-btn chip-xs"
+                        onClick={() => setAiJsonInput(sample.json)}
+                        title="Carrega um pacote de exemplo pronto para testar"
+                      >
+                        🎲 {sample.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <small className="muted-text">
+                  Pode colar a resposta inteira da IA — nós extraímos o JSON automaticamente, validamos cada cor contra erros/XSS e garantimos contraste legível!
+                </small>
+
+                <textarea
+                  className="ai-json-textarea mono"
+                  rows={5}
+                  placeholder='Cole aqui a resposta da IA (ex: { "format": "eleitochess-theme-v1", "name": "...", ... })'
+                  value={aiJsonInput}
+                  onChange={(e) => setAiJsonInput(e.target.value)}
+                />
+
+                {aiParseResult && !aiParseResult.ok && (
+                  <div className="error-banner">{aiParseResult.error}</div>
+                )}
+
+                {aiParseResult && aiParseResult.ok && (
+                  <div className="ai-import-preview stack-xs">
+                    <div className="row-wrap gap-sm align-center">
+                      <div className="mini-board-swatch" style={{ width: 42, height: 42 }}>
+                        <span style={{ background: aiParseResult.theme.boardLight }} />
+                        <span style={{ background: aiParseResult.theme.boardDark }} />
+                        <span style={{ background: aiParseResult.theme.boardDark }} />
+                        <span style={{ background: aiParseResult.theme.boardLight }} />
+                      </div>
+                      <div className="stack-xs" style={{ flex: 1 }}>
+                        <div className="row-wrap gap-xs align-center">
+                          <strong>{aiParseResult.theme.name}</strong>
+                          <span className="badge-subtle">{aiParseResult.theme.badge}</span>
+                        </div>
+                        <small className="muted-text">
+                          Peças: <strong>{PIECE_SKINS.find((s) => s.id === aiParseResult.theme.pieceStyle)?.name}</strong> ·
+                          Textura: <strong>{TEXTURES.find((t) => t.id === aiParseResult.theme.boardTexture)?.label}</strong>
+                        </small>
+                        <div className="swatch-dots">
+                          <i style={{ background: aiParseResult.theme.pageBg }} title="Fundo" />
+                          <i style={{ background: aiParseResult.theme.cardBg }} title="Card" />
+                          <i style={{ background: aiParseResult.theme.accent }} title="Destaque" />
+                          <i style={{ background: aiParseResult.theme.boardLight }} title="Casa clara" />
+                          <i style={{ background: aiParseResult.theme.boardDark }} title="Casa escura" />
+                          <i style={{ background: aiParseResult.theme.lastMove }} title="Último lance" />
+                        </div>
+                      </div>
+                    </div>
+
+                    {aiParseResult.warnings.map((w, idx) => (
+                      <small key={idx} className="muted-text" style={{ color: '#fbbf24' }}>
+                        ⚠️ {w}
+                      </small>
+                    ))}
+
+                    <div className="row-wrap gap-xs">
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm flex-1"
+                        onClick={() => handleImportAiTheme(true)}
+                      >
+                        💾 Salvar no Navegador & Aplicar
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => handleImportAiTheme(false)}
+                      >
+                        👁️ Só Testar
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={() => setAiJsonInput('')}
+                      >
+                        Limpar
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Saved custom themes library */}
+              {customThemes.length > 0 && (
+                <div className="section-block stack-sm">
+                  <h3>📦 Biblioteca Salva no Navegador ({customThemes.length}/24)</h3>
+                  <div className="theme-preset-grid">
+                    {customThemes.map((item) => (
+                      <div
+                        key={item.id}
+                        className={`theme-preset-card custom-theme-card ${
+                          theme.id === item.id ? 'active' : ''
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          className="custom-theme-main-btn"
+                          onClick={() => onChangeTheme({ ...item })}
+                        >
+                          <div className="mini-board-swatch">
+                            <span style={{ background: item.boardLight }} />
+                            <span style={{ background: item.boardDark }} />
+                            <span style={{ background: item.boardDark }} />
+                            <span style={{ background: item.boardLight }} />
+                          </div>
+                          <div className="theme-preset-info">
+                            <strong>{item.name}</strong>
+                            <small className="muted-text" style={{ fontSize: '0.68rem' }}>
+                              {item.badge || '✨ Tema IA'}
+                            </small>
+                          </div>
+                        </button>
+                        <div className="custom-theme-actions">
+                          <button
+                            type="button"
+                            className="icon-mini-btn"
+                            title="Copiar JSON para compartilhar"
+                            onClick={() => void handleCopyCustomJson(item)}
+                          >
+                            📤
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-mini-btn danger"
+                            title="Excluir tema salvo"
+                            onClick={() => handleDeleteCustomTheme(item.id, item.name)}
+                          >
+                            🗑️
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
           )}
 
           {tab === 'pieces' && (

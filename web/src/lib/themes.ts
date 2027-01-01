@@ -17,7 +17,7 @@ export type AnimSpeed = 'instant' | 'fast' | 'smooth';
 export interface EleitoTheme {
   id: string;
   name: string;
-  category: 'featured' | 'elaborate' | 'colorblind';
+  category: 'featured' | 'elaborate' | 'colorblind' | 'custom';
   badge?: string;
   pageBg: string;
   cardBg: string;
