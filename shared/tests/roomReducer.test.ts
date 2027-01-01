@@ -18,6 +18,7 @@ import {
   standFromChair,
   TIME_GIFT_COOLDOWN_MS,
   TIME_GIFT_MS,
+  toggleAssistedTraining,
   toPublicRoomState,
   updateRoomConfig,
   updateSeatLatency,
@@ -322,5 +323,19 @@ describe('roomReducer', () => {
     expect(state.seats.b?.name).toBe('Carlos');
     expect(state.spectators['p2']?.name).toBe('Beto');
     expect(Object.keys(state.spectators)).toEqual(['s2', 'p2']);
+
+    // Mutual Assisted Training (Eval + Worst Move): only activates when BOTH approve!
+    const state2 = createRoomState('mesa-8', 'Treino', 1000);
+    addOrReconnectClient(state2, 'a', 'A', 'ha');
+    addOrReconnectClient(state2, 'b', 'B', 'hb');
+    sitOnChair(state2, 'a', 'A', 'ha', 'w');
+    sitOnChair(state2, 'b', 'B', 'hb', 'b');
+    expect(toPublicRoomState(state2, 1000).assistActive).toBe(false);
+    expect(toggleAssistedTraining(state2, 'a', true)).toEqual({ ok: true, active: false });
+    expect(toggleAssistedTraining(state2, 'b', true)).toEqual({ ok: true, active: true });
+    expect(toPublicRoomState(state2, 1000).assistActive).toBe(true);
+    // Either player disabling turns it off immediately for both
+    expect(toggleAssistedTraining(state2, 'a', false)).toEqual({ ok: true, active: false });
+    expect(toPublicRoomState(state2, 1000).assistActive).toBe(false);
   });
 });

@@ -61,6 +61,7 @@ export interface UseChessRoomResult {
   offerDraw: () => void;
   requestTakeback: () => void;
   giveTime: () => void;
+  toggleAssist: (enabled: boolean) => void;
   requestRematch: (swapSides: boolean) => void;
   placeBet: (side: Color, amount: number) => void;
   cheer: (side: Color | null) => void;
@@ -419,6 +420,10 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
   const offerDraw = useCallback(() => send({ type: 'draw-offer' }), [send]);
   const requestTakeback = useCallback(() => send({ type: 'takeback' }), [send]);
   const giveTime = useCallback(() => send({ type: 'give-time' }), [send]);
+  const toggleAssist = useCallback(
+    (enabled: boolean) => send({ type: 'toggle-assist', enabled }),
+    [send]
+  );
   const requestRematch = useCallback(
     (swapSides: boolean) => send({ type: 'rematch', swapSides }),
     [send]
@@ -479,6 +484,7 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
     offerDraw,
     requestTakeback,
     giveTime,
+    toggleAssist,
     requestRematch,
     placeBet,
     cheer,

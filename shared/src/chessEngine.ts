@@ -205,3 +205,24 @@ export function tryApplyMove(
     return null;
   }
 }
+
+/**
+ * Replays SAN tokens from the classic starting position up to `stopAtPly` (inclusive 0-based index)
+ * and returns the resulting FEN and side-to-move. Used for Lichess Daily Puzzle reconstruction.
+ */
+export function replaySanMovesToFen(
+  sanTokens: readonly string[],
+  stopAtPly: number
+): { fen: string; turn: Color } | null {
+  try {
+    const chess = new Chess();
+    const limit = Math.min(stopAtPly, sanTokens.length - 1);
+    for (let i = 0; i <= limit; i++) {
+      const m = chess.move(sanTokens[i]);
+      if (!m) return null;
+    }
+    return { fen: chess.fen(), turn: chess.turn() as Color };
+  } catch {
+    return null;
+  }
+}

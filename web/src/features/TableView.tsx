@@ -65,6 +65,7 @@ import { isSfxMuted, playChessSfx, setSfxMuted } from '../lib/sound.ts';
 import {
   evalToWhitePercent,
   formatEvalScore,
+  StockfishAnalyzer,
   type StockfishEvaluation,
 } from '../lib/stockfish.ts';
 import type { EleitoTheme } from '../lib/themes.ts';
@@ -155,6 +156,9 @@ export const TableView: React.FC<TableViewProps> = ({
   const [sfEval, setSfEval] = useState<StockfishEvaluation | null>(null);
   const [sfArrows, setSfArrows] = useState<BoardArrow[]>([]);
   const [reviewArrows, setReviewArrows] = useState<BoardArrow[]>([]);
+  // Mutual 2/2 Live Assisted Training (Eval Bar + Red Worst Move arrow ONLY when BOTH approve!)
+  const [assistEval, setAssistEval] = useState<StockfishEvaluation | null>(null);
+  const assistSfRef = useRef<StockfishAnalyzer | null>(null);
   const [premoveQueue, setPremoveQueue] = useState<PremoveItem[]>([]);
   const [reviewPly, setReviewPly] = useState<number | null>(null);
   const [passwordInput, setPasswordInput] = useState('');
@@ -653,10 +657,65 @@ export const TableView: React.FC<TableViewProps> = ({
         return { ...annotations, arrows: [...engineArrows, ...annotations.arrows] };
       }
     }
+    if (
+      roomState?.status === 'playing' &&
+      roomState.assistActive &&
+      !isReviewing &&
+      assistEval?.worstMove &&
+      assistEval.worstMove.length >= 4
+    ) {
+      const worstArrow: BoardArrow = {
+        id: 'sf-assist-worst',
+        from: assistEval.worstMove.slice(0, 2),
+        to: assistEval.worstMove.slice(2, 4),
+        color: 'red',
+        locked: true,
+        order: 0,
+        label: '??',
+      };
+      return { ...annotations, arrows: [worstArrow, ...annotations.arrows] };
+    }
     return annotations;
-  }, [roomState?.status, sfEnabled, sfArrows, sandbox.isActive, reviewArrows, annotations]);
+  }, [
+    roomState?.status,
+    roomState?.assistActive,
+    isReviewing,
+    assistEval?.worstMove,
+    sfEnabled,
+    sfArrows,
+    sandbox.isActive,
+    reviewArrows,
+    annotations,
+  ]);
 
-  const whitePct = sfEval ? evalToWhitePercent(sfEval) : 50;
+  // Live Stockfish runner ONLY when BOTH players approved 2/2 Assisted Training during an active game!
+  useEffect(() => {
+    const active = Boolean(roomState?.status === 'playing' && roomState.assistActive && boardFen);
+    if (!active) {
+      assistSfRef.current?.stop();
+      setAssistEval(null);
+      return;
+    }
+    if (!assistSfRef.current) {
+      assistSfRef.current = new StockfishAnalyzer();
+    }
+    assistSfRef.current.analyze(boardFen!, 8, (ev) => setAssistEval(ev), true);
+  }, [roomState?.status, roomState?.assistActive, boardFen]);
+
+  useEffect(() => {
+    return () => {
+      assistSfRef.current?.dispose();
+      assistSfRef.current = null;
+    };
+  }, []);
+
+  const showLiveEvalBar = Boolean(
+    (roomState?.status === 'finished' && sfEnabled) ||
+      (roomState?.status === 'playing' && roomState.assistActive)
+  );
+  const activeEvalForBar =
+    roomState?.status === 'finished' && sfEnabled ? sfEval : assistEval;
+  const whitePct = activeEvalForBar ? evalToWhitePercent(activeEvalForBar) : 50;
 
   if (room.authPrompt) {
     return (
@@ -753,6 +812,14 @@ export const TableView: React.FC<TableViewProps> = ({
   const opponentOfferedDraw = Boolean(
     mySeat && roomState.drawOfferBy && roomState.drawOfferBy !== mySeat
   );
+  const opponentWantsAssist = Boolean(
+    mySeat &&
+      !roomState.assistActive &&
+      roomState.assistVotes &&
+      roomState.assistVotes[mySeat === 'w' ? 'b' : 'w'] &&
+      !roomState.assistVotes[mySeat]
+  );
+  const myAssistVote = Boolean(mySeat && roomState.assistVotes?.[mySeat]);
 
   const renderPlayerCard = (color: Color, compact = false) => {
     const seat = roomState.seats[color];
@@ -1197,6 +1264,25 @@ export const TableView: React.FC<TableViewProps> = ({
                   : `⏱️ +15s pro rival (${roomState.timeGiftsRemaining?.[mySeat] ?? 0} rest.)`}
               </button>
             )}
+
+            {mySeat && (
+              <button
+                type="button"
+                className={`btn btn-xs ${
+                  roomState.assistActive || opponentWantsAssist ? 'btn-primary' : 'btn-secondary'
+                }`}
+                onClick={() => room.toggleAssist(!roomState.assistActive && !myAssistVote)}
+                title="Mostra Barra de Avaliação + Seta Vermelha do Pior Lance em tempo real — só ativa se os DOIS aprovarem!"
+              >
+                {roomState.assistActive
+                  ? '🧪 Eval + Pior Lance: ATIVO (desligar)'
+                  : opponentWantsAssist
+                    ? '🧪 Aceitar Eval + Pior Lance (1/2 → 2/2)'
+                    : myAssistVote
+                      ? '⏳ Aguardando rival aprovar Eval (1/2)'
+                      : '🧪 Propor Eval + Pior Lance (0/2)'}
+              </button>
+            )}
           </>
         )}
 
@@ -1607,21 +1693,47 @@ export const TableView: React.FC<TableViewProps> = ({
 
       <main className="arena-layout-clean">
         <section className="board-column">
-          {/* Inline urgent prompt when opponent asks for Takeback or Draw */}
-          {(opponentOfferedTakeback || opponentOfferedDraw) && (
+          {/* Inline urgent prompt when opponent asks for Takeback, Draw, or 2/2 Eval+Worst Training */}
+          {(opponentOfferedTakeback || opponentOfferedDraw || opponentWantsAssist) && (
             <div className="review-banner">
               <span>
                 {opponentOfferedTakeback
                   ? '↩️ Oponente pediu para voltar o último lance'
-                  : '🤝 Oponente propôs empate'}
+                  : opponentOfferedDraw
+                    ? '🤝 Oponente propôs empate'
+                    : '🧪 Oponente propôs ativar Eval Bar + Pior Lance (2/2)'}
               </span>
               <button
                 type="button"
                 className="btn btn-primary btn-xs"
-                onClick={opponentOfferedTakeback ? room.requestTakeback : room.offerDraw}
+                onClick={
+                  opponentOfferedTakeback
+                    ? room.requestTakeback
+                    : opponentOfferedDraw
+                      ? room.offerDraw
+                      : () => room.toggleAssist(true)
+                }
               >
                 Aceitar
               </button>
+            </div>
+          )}
+
+          {roomState.status === 'playing' && roomState.assistActive && (
+            <div className="assist-active-banner">
+              <span>
+                🧪 <strong>Modo Treino (2/2)</strong> · Barra de vantagem + seta vermelha (
+                <code>??</code>) ativas
+              </span>
+              {mySeat && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs"
+                  onClick={() => room.toggleAssist(false)}
+                >
+                  Desligar
+                </button>
+              )}
             </div>
           )}
 
@@ -1715,12 +1827,12 @@ export const TableView: React.FC<TableViewProps> = ({
           )}
 
           <div className="board-stage-eval-row">
-            {roomState.status === 'finished' && sfEnabled && (
+            {showLiveEvalBar && (
               <div className="eval-bar-vertical">
                 <div className="eval-bar-black" style={{ height: `${100 - whitePct}%` }} />
                 <div className="eval-bar-white" style={{ height: `${whitePct}%` }} />
                 <span className="eval-bar-score">
-                  {sfEval ? formatEvalScore(sfEval.cp, sfEval.mate) : '...'}
+                  {activeEvalForBar ? formatEvalScore(activeEvalForBar.cp, activeEvalForBar.mate) : '...'}
                 </span>
               </div>
             )}

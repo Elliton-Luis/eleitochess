@@ -35,6 +35,7 @@ export type ClientMessage =
   | { type: 'draw-offer' }
   | { type: 'takeback' }
   | { type: 'give-time' }
+  | { type: 'toggle-assist'; enabled: boolean }
   | { type: 'rematch'; swapSides?: boolean }
   | { type: 'bet'; side: Color; amount: number }
   | { type: 'cheer'; side: Color | null }

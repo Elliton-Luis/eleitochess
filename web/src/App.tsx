@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
+  DEFAULT_TIME_CONTROL,
   isValidRoomCode,
   normalizeRoomCode,
+  type Color,
   type RoomConfig,
 } from '@eleitochess/shared';
 import { EleitoLogo } from './components/Logo.tsx';
@@ -12,6 +14,7 @@ import { LocalGameView, type OfflineKind } from './features/LocalGameView.tsx';
 import { StatsModal } from './features/StatsModal.tsx';
 import { TableView } from './features/TableView.tsx';
 import { ThemeModal } from './features/ThemeModal.tsx';
+import { TrainingView } from './features/TrainingView.tsx';
 import { getSavedPlayerName, savePlayerName } from './lib/localStats.ts';
 import { applyThemeToDom, loadSavedTheme, saveTheme, type EleitoTheme } from './lib/themes.ts';
 
@@ -25,9 +28,12 @@ function parseRoomIdFromLocation(): string | null {
 export const App: React.FC = () => {
   const [roomId, setRoomId] = useState<string | null>(() => parseRoomIdFromLocation());
   const [autoOpenInvite, setAutoOpenInvite] = useState(false);
+  const [showTraining, setShowTraining] = useState(false);
   const [offlineSession, setOfflineSession] = useState<{
     kind: OfflineKind;
     config: RoomConfig;
+    initialHumanColor?: Color;
+    customTitle?: string;
   } | null>(null);
   const [playerName, setPlayerName] = useState<string>(() => getSavedPlayerName());
   const [theme, setTheme] = useState<EleitoTheme>(() => loadSavedTheme());
@@ -74,6 +80,7 @@ export const App: React.FC = () => {
       }
     }
     setOfflineSession(null);
+    setShowTraining(false);
     setAutoOpenInvite(justCreated);
     window.history.pushState({}, '', `/m/${clean}`);
     setRoomId(clean);
@@ -84,6 +91,24 @@ export const App: React.FC = () => {
     setRoomId(null);
     setAutoOpenInvite(false);
     setOfflineSession(null);
+    setShowTraining(false);
+  };
+
+  const launchPositionVsBot = (fen: string, humanColor: Color, title: string) => {
+    window.history.pushState({}, '', '/');
+    setRoomId(null);
+    setShowTraining(false);
+    setHistoryModalMatchId(undefined);
+    setOfflineSession({
+      kind: 'vs-bot',
+      initialHumanColor: humanColor,
+      customTitle: title,
+      config: {
+        timeControl: { ...DEFAULT_TIME_CONTROL, unlimited: true, initialMs: 0, incrementMs: 0 },
+        modeId: 'custom',
+        startFen: fen,
+      },
+    });
   };
 
   return (
@@ -131,11 +156,21 @@ export const App: React.FC = () => {
           onOpenHistory={(matchId) => setHistoryModalMatchId(matchId ?? null)}
           onOpenHelp={() => setShowHelpModal(true)}
         />
+      ) : showTraining ? (
+        <TrainingView
+          theme={theme}
+          onGoHome={navigateHome}
+          onOpenThemes={() => setShowThemeModal(true)}
+          onOpenHelp={() => setShowHelpModal(true)}
+          onPlayPositionVsBot={launchPositionVsBot}
+        />
       ) : offlineSession ? (
         <LocalGameView
           kind={offlineSession.kind}
           playerName={playerName || 'Jogador'}
           initialConfig={offlineSession.config}
+          initialHumanColor={offlineSession.initialHumanColor}
+          customTitle={offlineSession.customTitle}
           theme={theme}
           onGoHome={navigateHome}
           onOpenThemes={() => setShowThemeModal(true)}
@@ -149,6 +184,7 @@ export const App: React.FC = () => {
           onSaveName={handleSaveName}
           onEnterRoom={navigateToRoom}
           onStartOffline={(kind, config) => setOfflineSession({ kind, config })}
+          onOpenTraining={() => setShowTraining(true)}
           onOpenThemes={() => setShowThemeModal(true)}
           onOpenStats={() => setShowStatsModal(true)}
           onOpenHistory={(matchId) => setHistoryModalMatchId(matchId ?? null)}
@@ -178,6 +214,7 @@ export const App: React.FC = () => {
         <HistoryModal
           theme={theme}
           initialMatchId={historyModalMatchId}
+          onPlayFromFenVsBot={launchPositionVsBot}
           onClose={() => setHistoryModalMatchId(undefined)}
         />
       )}

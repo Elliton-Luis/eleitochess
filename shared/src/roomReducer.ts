@@ -60,6 +60,7 @@ export function createRoomState(
     clock: createInitialClock(DEFAULT_TIME_CONTROL),
     drawOfferBy: null,
     takebackOfferBy: null,
+    assistVotes: { w: false, b: false },
     timeGifts: {
       w: { count: 0, lastAt: 0 },
       b: { count: 0, lastAt: 0 },
@@ -124,6 +125,8 @@ export function toPublicRoomState(state: RoomState, nowMs: number): PublicRoomSt
     clock: state.clock,
     drawOfferBy: state.drawOfferBy,
     takebackOfferBy: state.takebackOfferBy,
+    assistVotes: state.assistVotes ?? { w: false, b: false },
+    assistActive: Boolean(state.assistVotes?.w && state.assistVotes?.b),
     timeGiftsRemaining: {
       w: Math.max(0, MAX_TIME_GIFTS_PER_MATCH - (state.timeGifts?.w.count ?? 0)),
       b: Math.max(0, MAX_TIME_GIFTS_PER_MATCH - (state.timeGifts?.b.count ?? 0)),
@@ -389,6 +392,7 @@ function resetToLobby(state: RoomState): void {
   state.clock = createInitialClock(state.config.timeControl);
   state.drawOfferBy = null;
   state.takebackOfferBy = null;
+  state.assistVotes = { w: false, b: false };
   state.timeGifts = {
     w: { count: 0, lastAt: 0 },
     b: { count: 0, lastAt: 0 },
@@ -408,6 +412,7 @@ function startMatch(state: RoomState, nowMs: number): void {
   state.moves = [];
   state.drawOfferBy = null;
   state.takebackOfferBy = null;
+  state.assistVotes = { w: false, b: false };
   state.timeGifts = {
     w: { count: 0, lastAt: 0 },
     b: { count: 0, lastAt: 0 },
@@ -712,6 +717,39 @@ export function giveTimeToOpponent(
     ok: true,
     giverName: state.seats[seatColor]?.name,
     receiverName: state.seats[oppColor]?.name,
+  };
+}
+
+/**
+ * Mutual 2/2 opt-in for live Assisted Training (Eval Bar + Red Worst Move arrow).
+ * - OFF by default.
+ * - Becomes active ONLY when BOTH White and Black approve (`enabled: true`).
+ * - Either player disabling it (`enabled: false`) immediately turns it OFF for both!
+ */
+export function toggleAssistedTraining(
+  state: RoomState,
+  clientId: string,
+  enabled: boolean
+): { ok: boolean; active: boolean; error?: string } {
+  const seatColor = getClientSeat(state, clientId);
+  if (!seatColor) {
+    return {
+      ok: false,
+      active: Boolean(state.assistVotes?.w && state.assistVotes?.b),
+      error: 'Apenas jogadores na mesa podem aprovar o Modo Treino.',
+    };
+  }
+  if (!state.assistVotes) {
+    state.assistVotes = { w: false, b: false };
+  }
+  if (!enabled) {
+    state.assistVotes = { w: false, b: false };
+    return { ok: true, active: false };
+  }
+  state.assistVotes[seatColor] = true;
+  return {
+    ok: true,
+    active: Boolean(state.assistVotes.w && state.assistVotes.b),
   };
 }
 

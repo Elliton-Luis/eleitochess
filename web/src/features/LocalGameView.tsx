@@ -69,6 +69,8 @@ interface LocalGameViewProps {
   kind: OfflineKind;
   playerName: string;
   initialConfig: RoomConfig;
+  initialHumanColor?: Color;
+  customTitle?: string;
   theme: EleitoTheme;
   onGoHome: () => void;
   onOpenThemes: () => void;
@@ -96,6 +98,8 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
   kind,
   playerName,
   initialConfig,
+  initialHumanColor = 'w',
+  customTitle,
   theme,
   onGoHome,
   onOpenThemes,
@@ -109,7 +113,7 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
 
   // Bot & Pass-and-Play preferences
   const [botDifficulty, setBotDifficulty] = useState<BotDifficulty>('casual');
-  const [humanColor, setHumanColor] = useState<Color>('w');
+  const [humanColor, setHumanColor] = useState<Color>(initialHumanColor);
   const [showBotCoach, setShowBotCoach] = useState(true);
   const [botThinking, setBotThinking] = useState(false);
   const [lastBotExplanation, setLastBotExplanation] = useState<string | null>(null);
@@ -124,8 +128,11 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
   );
   const [whiteMs, setWhiteMs] = useState<number>(config.timeControl.initialMs);
   const [blackMs, setBlackMs] = useState<number>(config.timeControl.initialMs);
-  const [orientation, setOrientation] = useState<BoardOrientation>('white');
+  const [orientation, setOrientation] = useState<BoardOrientation>(
+    kind === 'vs-bot' && initialHumanColor === 'b' ? 'black' : 'white'
+  );
   const [reviewPly, setReviewPly] = useState<number | null>(null);
+  const [confirmResign, setConfirmResign] = useState(false);
 
   // Mobile ergonomic Draw Mode + annotations
   const [drawMode, setDrawMode] = useState(false);
@@ -386,6 +393,56 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
     }
   };
 
+  const handleResignLocal = () => {
+    if (!isPlaying) return;
+    if (!confirmResign) {
+      setConfirmResign(true);
+      window.setTimeout(() => setConfirmResign(false), 3500);
+      return;
+    }
+    setConfirmResign(false);
+    const resigningSide: Color = kind === 'vs-bot' ? humanColor : turn;
+    const winner: Color = resigningSide === 'w' ? 'b' : 'w';
+    const end = { winner, reason: 'resign' as GameEndReason };
+    setResult(end);
+    setShowEndOverlay(true);
+    playChessSfx(kind === 'vs-bot' ? 'defeat' : 'end');
+
+    const botInfo = BOT_LEVELS.find((b) => b.id === botDifficulty)!;
+    const wName =
+      kind === 'vs-bot'
+        ? humanColor === 'w'
+          ? playerName
+          : `Bot ${botInfo.label}`
+        : `${playerName} (Brancas)`;
+    const bName =
+      kind === 'vs-bot'
+        ? humanColor === 'b'
+          ? playerName
+          : `Bot ${botInfo.label}`
+        : 'Amigo (Pretas)';
+
+    if (moves.length > 0) {
+      saveMatchToHistory({
+        id: `local-${Date.now()}`,
+        roomId: kind === 'vs-bot' ? 'BOT00' : 'SOLO0',
+        roomName:
+          customTitle ??
+          (kind === 'vs-bot' ? `vs Bot (${botInfo.label})` : '2 no Mesmo Celular'),
+        playedAt: Date.now(),
+        whiteName: wName,
+        blackName: bName,
+        myColor: kind === 'vs-bot' ? humanColor : null,
+        winner: end.winner,
+        reason: end.reason,
+        modeId: config.modeId,
+        timeLabel: formatTimeControlLabel(config.timeControl),
+        startFen: config.startFen,
+        moves,
+      });
+    }
+  };
+
   const isReviewing = reviewPly !== null && reviewPly < moves.length;
   const canSandbox = Boolean(isReviewing || !isPlaying);
   const historyBaseFen = isReviewing
@@ -542,7 +599,11 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
             ←
           </button>
           <span className="room-code-pill">
-            {kind === 'vs-bot' ? `🤖 ${botLabel.label}` : '📱 2 no Celular'}
+            {customTitle
+              ? `🏁 ${customTitle}`
+              : kind === 'vs-bot'
+                ? `🤖 ${botLabel.label}`
+                : '📱 2 no Celular'}
           </span>
           <span className="room-meta-inline hide-xs">
             {formatTimeControlLabel(config.timeControl)} ·{' '}
@@ -802,6 +863,16 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
             >
               🔄 {orientation === 'side' ? '90°' : 'Girar'}
             </button>
+            {isPlaying && (
+              <button
+                type="button"
+                className="btn btn-danger-ghost btn-xs"
+                onClick={handleResignLocal}
+                title="Desistir da partida e liberar a Análise Completa"
+              >
+                {confirmResign ? '⚠️ Confirmar?' : '🏳️ Desistir'}
+              </button>
+            )}
             <button type="button" className="btn btn-primary btn-xs" onClick={() => resetGame()}>
               🔁 Nova
             </button>

@@ -295,6 +295,22 @@ const HelpDemoVisual: React.FC<{ topicId: string }> = ({ topicId }) => {
         </div>
       );
 
+    case 'training-arena-assist':
+      return (
+        <div className="help-demo-stage" aria-hidden="true">
+          <div className="demo-seats-row">
+            <div className="demo-caption-col">
+              <span className="demo-step-pill">📅 Lichess + 👽 Alien</span>
+              <span className="demo-bot-chip">♞ Smothered Mate</span>
+            </div>
+            <div className="demo-caption-col">
+              <span className="demo-ready-badge d1">🤝 Eval 2/2</span>
+              <span className="demo-big-x-mini">🔴 Pior Lance</span>
+            </div>
+          </div>
+        </div>
+      );
+
     case 'themes-sounds-pwa':
     default:
       return (

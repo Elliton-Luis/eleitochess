@@ -24,6 +24,7 @@ interface HomeViewProps {
   onSaveName: (name: string) => void;
   onEnterRoom: (roomId: string, initialPassword?: string, justCreated?: boolean) => void;
   onStartOffline: (kind: OfflineKind, config: RoomConfig) => void;
+  onOpenTraining: () => void;
   onOpenThemes: () => void;
   onOpenStats: () => void;
   onOpenHistory: (matchId?: string) => void;
@@ -44,6 +45,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onSaveName,
   onEnterRoom,
   onStartOffline,
+  onOpenTraining,
   onOpenThemes,
   onOpenStats,
   onOpenHistory,
@@ -343,7 +345,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </form>
         </section>
 
-        {/* Offline Play Modes: Bot Coach + 2 on Same Phone */}
+        {/* Offline Play Modes: Bot Coach + 2 on Same Phone + Training & Puzzles Arena */}
         <section className="two-col">
           <button
             type="button"
@@ -375,6 +377,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </div>
           </button>
         </section>
+
+        <button
+          type="button"
+          className="panel-card offline-entry-card training-entry-highlight"
+          onClick={() => {
+            ensureName();
+            onOpenTraining();
+          }}
+        >
+          <span className="offline-icon">🧩</span>
+          <div style={{ flex: 1 }}>
+            <strong>Treinar Puzzles, Aberturas &amp; Só Finais</strong>
+            <small className="muted-text">
+              Desafio do Dia (Lichess) · Mate em 1 · Há Mate! · Smothered Mate · Alien Gambit · Caro-Kann · Finais vs Stockfish
+            </small>
+          </div>
+          <span className="badge-accent">Abrir →</span>
+        </button>
 
         {recentMatches.length > 0 && (
           <section className="panel-card stack-xs home-recent-card">

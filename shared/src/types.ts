@@ -149,6 +149,11 @@ export interface RoomState {
   clock: ClockState;
   drawOfferBy: Color | null;
   takebackOfferBy: Color | null;
+  /** Mutual 2/2 Assisted Training approval (shows Eval Bar + Worst Move arrow live ONLY if BOTH approve!) */
+  assistVotes?: {
+    w: boolean;
+    b: boolean;
+  };
   /** Safe-lock tracking for +15s time gifts (count & last timestamp per color) */
   timeGifts?: {
     w: { count: number; lastAt: number };
@@ -181,6 +186,11 @@ export interface PublicRoomState {
   clock: ClockState;
   drawOfferBy: Color | null;
   takebackOfferBy: Color | null;
+  assistVotes: {
+    w: boolean;
+    b: boolean;
+  };
+  assistActive: boolean;
   timeGiftsRemaining: {
     w: number;
     b: number;

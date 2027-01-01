@@ -29,6 +29,7 @@ export const QUICK_SEARCH_CHIPS: ReadonlyArray<{ label: string; query: string }>
   { label: '💾 Onde fica salvo?', query: 'localstorage' },
   { label: '📡 Ping & 4G', query: 'conexao lag' },
   { label: '👥 Limite 6 pessoas', query: 'espectador lotada' },
+  { label: '🧩 Arena de Treino', query: 'puzzle abertura final' },
 ];
 
 /**
@@ -58,6 +59,8 @@ const SYNONYM_GROUPS: ReadonlyArray<ReadonlyArray<string>> = [
   ['esconder', 'ocultar', 'mostrar', 'lances', 'notacao', 'lista'],
   ['cadeira', 'cadeiras', 'sentar', 'levantar', 'pronto', 'comecar', 'iniciar', 'lobby', 'preparacao'],
   ['revanche', 'desistir', 'abandonar', 'jogar de novo', 'inverter'],
+  ['puzzle', 'puzzles', 'problema', 'problemas', 'treino', 'treinar', 'arena', 'desafio', 'diario', 'lichess', 'mate em 1', 'ha mate', 'smothered', 'afogado', 'anastasia', 'opera', 'finalizacao', 'finalizacoes', 'abertura', 'aberturas', 'alien', 'gambit', 'caro', 'kann', 'fried', 'liver', 'londres', 'final', 'finais', 'endgame', 'endgames'],
+  ['eval', 'barra', 'assistido', 'acordo', '2/2', 'aprovar', 'aprovacao', 'mutuo'],
 ];
 
 export function normalizeSearchText(input: string): string {
@@ -325,6 +328,25 @@ export const HELP_TOPICS: ReadonlyArray<HelpTopic> = [
       'tema', 'temas', 'visual', 'apple', 'glass', 'vidro', 'daltonico', 'daltonismo', 'acessibilidade',
       'madeira', 'pedra', 'medieval', 'peca', 'pecas', 'skin', '3d', 'som', 'sons', 'audio', 'mutar',
       'vitoria', 'volume', 'pwa', 'instalar', 'app', 'aplicativo', 'coordenadas',
+    ],
+  },
+  {
+    id: 'training-arena-assist',
+    category: 'analysis',
+    badge: 'Lichess + 2/2',
+    title: '🧩 Arena de Treino (Puzzles, Aberturas & Finais) + 🤝 Eval 2/2',
+    summary:
+      'Treine o Desafio Difícil do Dia ao vivo do Lichess, Mate em 1, "Há Mate!", Smothered Mate, Alien Gambit, Caro-Kann e Só Finais vs Stockfish — além do Modo Treino 2/2 ao vivo!',
+    bullets: [
+      '📅 Desafio do Dia (Difícil): puxa o problema diário oficial do Lichess (ou um desafio Mestre offline). Inclui ⚡ Mate em 1, 🔥 Há Mate! (sem spoiler de quantos lances!) e 🎯 Finalizações (Smothered Mate, Anastásia, Ópera, Boden).',
+      '📖 Aberturas & 🏁 Só Finais: pratique passo a passo Alien Gambit, Caro-Kann, Fígado Frito e Sistema Londres, ou pule a abertura e treine só finais/conversões direto contra o Stockfish!',
+      '🤝 Treino 2/2 Online & 🏳️ Desistir: em mesas online, a barra de avaliação + seta vermelha do pior lance só aparecem ao vivo se OS DOIS jogadores aprovarem (desligado por padrão). E você também pode desistir em partidas offline!',
+    ],
+    keywords: [
+      'puzzle', 'puzzles', 'treino', 'arena', 'desafio do dia', 'lichess', 'mate em 1', 'ha mate',
+      'theres mate', 'finalizacoes', 'smothered mate', 'philidor', 'anastasia', 'opera', 'boden',
+      'abertura', 'aberturas', 'alien gambit', 'caro kann', 'fried liver', 'londres', 'finais',
+      'so finais', 'endgame', 'eval bar', 'pior lance ao vivo', '2/2', 'acordo', 'desistir', 'jogar daqui',
     ],
   },
 ];

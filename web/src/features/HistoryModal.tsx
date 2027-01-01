@@ -44,6 +44,7 @@ import { StockfishPanel } from './StockfishPanel.tsx';
 interface HistoryModalProps {
   theme: EleitoTheme;
   initialMatchId?: string | null;
+  onPlayFromFenVsBot?: (fen: string, color: 'w' | 'b', title: string) => void;
   onClose: () => void;
 }
 
@@ -64,6 +65,7 @@ const NOOP = () => undefined;
 export const HistoryModal: React.FC<HistoryModalProps> = ({
   theme,
   initialMatchId,
+  onPlayFromFenVsBot,
   onClose,
 }) => {
   const [matches, setMatches] = useState<StoredMatch[]>(() => loadMatchHistory());
@@ -537,6 +539,22 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                     >
                       📸 Card da Partida
                     </button>
+                    {onPlayFromFenVsBot && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-xs"
+                        onClick={() =>
+                          onPlayFromFenVsBot(
+                            currentFen,
+                            currentTurn,
+                            `Treino: ${selected.whiteName} × ${selected.blackName}`
+                          )
+                        }
+                        title="Continuar jogando a partir desta exata posição contra o Bot Stockfish"
+                      >
+                        🤖 Jogar daqui vs Bot
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn btn-secondary btn-xs"

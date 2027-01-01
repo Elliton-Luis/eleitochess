@@ -19,6 +19,7 @@ import {
   setSpectatorCheer,
   sitOnChair,
   standFromChair,
+  toggleAssistedTraining,
   toPublicRoomState,
   updateRoomConfig,
   updateSeatLatency,
@@ -471,6 +472,17 @@ export class ChessRoomDO extends DurableObject<Env> {
         }
         await this.saveState(state);
         await this.scheduleAlarm(state, now);
+        this.broadcastState(state, now);
+        return;
+      }
+
+      case 'toggle-assist': {
+        const res = toggleAssistedTraining(state, attachment.clientId, Boolean(msg.enabled));
+        if (!res.ok) {
+          this.send(ws, { type: 'error', message: res.error ?? 'Erro no Modo Treino.' });
+          return;
+        }
+        await this.saveState(state);
         this.broadcastState(state, now);
         return;
       }

@@ -22,6 +22,7 @@ import {
   setSpectatorCheer,
   sitOnChair,
   standFromChair,
+  toggleAssistedTraining,
   toPublicRoomState,
   updateRoomConfig,
   updateSeatLatency,
@@ -354,6 +355,16 @@ export class RoomManager {
           return;
         }
         this.rescheduleClockTimeout(room, now);
+        this.broadcastState(room, now);
+        return;
+      }
+
+      case 'toggle-assist': {
+        const res = toggleAssistedTraining(room.state, client.clientId, Boolean(msg.enabled));
+        if (!res.ok) {
+          this.send(ws, { type: 'error', message: res.error ?? 'Erro no Modo Treino.' });
+          return;
+        }
         this.broadcastState(room, now);
         return;
       }
