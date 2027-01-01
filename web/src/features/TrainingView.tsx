@@ -407,8 +407,8 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
           <button type="button" className="icon-btn icon-btn-sm" onClick={onGoHome} aria-label="Início">
             ←
           </button>
-          <span className="room-code-pill">🧩 Arena de Treino</span>
-          <span className="badge-accent">🔥 Sequência: {streak}</span>
+          <span className="room-code-pill nowrap-pill">🧩 Treino</span>
+          <span className="badge-accent nowrap-pill">🔥 {streak}</span>
         </div>
         <div className="topbar-actions">
           <button
@@ -431,14 +431,14 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
       <div className="training-tabs-bar">
         {(
           [
-            ['daily', '📅 Desafio do Dia'],
-            ['rush', '⚡ Rush 3min'],
-            ['vision', '👁️ Visão 30s'],
-            ['mate1', '⚡ Mate em 1'],
-            ['theres-mate', '🔥 Há Mate!'],
-            ['patterns', '🎯 Finalizações'],
+            ['daily', '📅 Dia'],
+            ['rush', '⚡ Rush 3m'],
+            ['vision', '👁️ Visão'],
+            ['mate1', '⚡ Mate 1'],
+            ['theres-mate', '🔥 Há Mate'],
+            ['patterns', '🎯 Padrões'],
             ['openings', '📖 Aberturas'],
-            ['endgames', '🏁 Só Finais'],
+            ['endgames', '🏁 Finais'],
           ] as Array<[TrainingTab, string]>
         ).map(([id, label]) => (
           <button

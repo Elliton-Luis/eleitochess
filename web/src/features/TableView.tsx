@@ -960,13 +960,26 @@ export const TableView: React.FC<TableViewProps> = ({
           ) : (
             <div className="player-meta">
               {roomState.status !== 'playing' ? (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-xs"
-                  onClick={() => room.sit(color)}
-                >
-                  Sentar {color === 'w' ? 'Brancas' : 'Pretas'}
-                </button>
+                mySeat ? (
+                  <div className="row-wrap gap-xs align-center">
+                    <span className="muted-text text-sm">⏳ Aguardando rival</span>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-xs"
+                      onClick={() => room.sit(color)}
+                    >
+                      🔄 Trocar
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-xs"
+                    onClick={() => room.sit(color)}
+                  >
+                    Sentar {color === 'w' ? 'Brancas' : 'Pretas'}
+                  </button>
+                )
               ) : (
                 <strong className="muted-text">{color === 'w' ? 'Brancas' : 'Pretas'}</strong>
               )}
@@ -1712,11 +1725,11 @@ export const TableView: React.FC<TableViewProps> = ({
         <div className="topbar-actions" style={{ position: 'relative' }}>
           <button
             type="button"
-            className="btn btn-secondary btn-xs"
+            className="btn btn-secondary btn-xs hide-xs"
             onClick={handleCopyLink}
             title="Copiar link direto da sala"
           >
-            🔗 <span className="hide-xs">Link</span>
+            🔗 Link
           </button>
           <button
             type="button"
@@ -1724,7 +1737,7 @@ export const TableView: React.FC<TableViewProps> = ({
             onClick={() => setShowInviteModal(true)}
             title="QR Code, Código e Link de Convite"
           >
-            📲 <span>QR Code</span>
+            📲 <span>Convidar</span>
           </button>
           <button
             type="button"

@@ -4591,3 +4591,121 @@ body.is-board-scroll-locked {
   background: rgba(255, 255, 255, 0.04);
   color: var(--text-muted);
 }
+
+/* ===== Minimalist Mobile-First Polish & Touch Ergonomics ===== */
+.nowrap-pill {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.home-quick-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.home-quick-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 11px 8px;
+  text-align: center;
+  cursor: pointer;
+  color: var(--text-main);
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.home-quick-tile:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+}
+
+.home-quick-tile strong {
+  font-size: 0.86rem;
+}
+
+.home-quick-tile small {
+  font-size: 0.7rem;
+}
+
+.home-quick-ico {
+  font-size: 1.35rem;
+  line-height: 1.1;
+}
+
+.home-quick-tile-accent {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border-card));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 14%, var(--bg-card)),
+    var(--bg-card)
+  );
+}
+
+@media (max-width: 920px) {
+  .home-waterfall {
+    padding-top: 10px;
+    gap: 10px;
+  }
+
+  .hero-title-clean {
+    font-size: 1.35rem;
+    margin: 0;
+  }
+
+  .home-main-card {
+    padding: 14px;
+  }
+
+  /* Comfortable touch targets (>= 38px) on phones */
+  .topbar-compact .btn-xs,
+  .topbar-compact .icon-btn-sm {
+    min-height: 38px;
+    min-width: 38px;
+    padding: 6px 10px;
+  }
+
+  .topbar-compact .room-code-pill {
+    min-height: 34px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  /* Single-row horizontal scrollable tabs in Training Arena so the board fits immediately! */
+  .training-tabs-bar {
+    width: 100%;
+    max-width: 100%;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 8px 12px 4px;
+    gap: 6px;
+  }
+
+  .training-tabs-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .training-tab-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+    min-height: 38px;
+    padding: 7px 13px;
+  }
+
+  .training-header-strip {
+    padding: 8px 11px;
+  }
+
+  .mobile-lock-bar {
+    padding: 4px 9px;
+  }
+
+  .mobile-lock-bar .btn-xs {
+    min-height: 34px;
+  }
+}

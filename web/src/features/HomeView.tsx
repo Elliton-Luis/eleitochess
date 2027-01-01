@@ -37,8 +37,6 @@ const SPEED_BUTTONS: Array<{ label: string; tag: string; ms: number }> = [
   { label: '10 min', tag: 'Rapid', ms: 600_000 },
 ];
 
-const INC_PILLS = [0, 2, 5, 10, 30] as const;
-
 export const HomeView: React.FC<HomeViewProps> = ({
   playerName,
   pieceStyle,
@@ -63,6 +61,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [modeId, setModeId] = useState<GameModeId>('classic');
   const [customFen, setCustomFen] = useState<string>(CLASSIC_FEN);
   const [kingOfTable, setKingOfTable] = useState<boolean>(false);
+  const [teamRelay, setTeamRelay] = useState<boolean>(false);
   const [showModesModal, setShowModesModal] = useState(false);
   const [modalInitialTab, setModalInitialTab] = useState<'mode' | 'time'>('mode');
 
@@ -77,8 +76,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
     ? { initialMs: 0, incrementMs: 0, unlimited: true }
     : {
         initialMs: timeControl.initialMs,
-        incrementMs: incSec * 1000,
+        incrementMs: timeControl.perMove ? 0 : incSec * 1000,
         unlimited: false,
+        ...(timeControl.perMove ? { perMove: true } : {}),
       };
 
   const currentConfig: RoomConfig = {
@@ -86,6 +86,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     modeId,
     startFen: modeId === 'custom' ? customFen : getModePreset(modeId).fen,
     kingOfTable,
+    teamRelay,
   };
 
   const ensureName = () => {
@@ -181,13 +182,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       <main className="home-waterfall">
         <div className="home-intro text-center">
-          <h1 className="hero-title-clean">Xadrez entre amigos, sem enrolação.</h1>
-          <p className="muted-text text-sm" style={{ margin: 0 }}>
-            Crie uma mesa online por código de 5 caracteres, desafie o Bot ou jogue 2 no mesmo celular.
-          </p>
+          <h1 className="hero-title-clean">Xadrez sem enrolação.</h1>
         </div>
 
-        <section className="panel-card stack-md home-main-card">
+        <section className="panel-card stack-sm home-main-card">
           <form onSubmit={handleCreateRoom} className="stack-sm">
             <label className="field">
               <span>Seu apelido</span>
@@ -195,10 +193,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 type="text"
                 className="text-input"
                 maxLength={24}
-                placeholder="Como seus amigos te chamam?"
+                placeholder="Ex: Ana (ou deixe vazio)"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                required
               />
             </label>
 
@@ -216,88 +213,42 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </label>
 
               <label className="field">
-                <span>🔒 Senha (opcional)</span>
+                <span>🔒 Senha</span>
                 <input
                   type="password"
                   className="text-input"
                   maxLength={64}
                   autoComplete="new-password"
-                  placeholder="Sem senha"
+                  placeholder="Opcional"
                   value={roomPassword}
                   onChange={(e) => setRoomPassword(e.target.value)}
                 />
               </label>
             </div>
 
-            {/* Clean Symmetrical Time Picker (Zero Checkboxes!) */}
-            <div className="stack-xs">
-              <div className="panel-header">
-                <span className="field-label">
-                  ⏱️ Tempo ({formatTimeControlLabel(effectiveTimeControl)})
-                </span>
-                <button
-                  type="button"
-                  className="btn-link-subtle"
-                  onClick={() => {
-                    setModalInitialTab('time');
-                    setShowModesModal(true);
-                  }}
-                >
-                  Sem relógio / Personalizar
-                </button>
-              </div>
-              <div className="speed-grid-3">
-                {SPEED_BUTTONS.map((opt) => {
-                  const active = !timeControl.unlimited && timeControl.initialMs === opt.ms;
-                  return (
-                    <button
-                      key={opt.ms}
-                      type="button"
-                      className={`pill-choice ${active ? 'active' : ''}`}
-                      onClick={() =>
-                        setTimeControl({
-                          initialMs: opt.ms,
-                          incrementMs: incSec * 1000,
-                          unlimited: false,
-                        })
-                      }
-                    >
-                      <strong>{opt.label}</strong>
-                      <small>{opt.tag}</small>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {!timeControl.unlimited && (
-                <div className="stack-xs mt-xs">
-                  <span className="field-label">➕ Acréscimo por lance</span>
-                  <div className="inc-pill-grid">
-                    {INC_PILLS.map((s) => (
-                      <button
-                        key={s}
-                        type="button"
-                        className={`pill-choice pill-choice-sm ${incSec === s ? 'active' : ''}`}
-                        onClick={() => setIncSec(s)}
-                      >
-                        <strong>{s === 0 ? 'Nenhum' : `+${s}s`}</strong>
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      className={`pill-choice pill-choice-sm ${
-                        !INC_PILLS.includes(incSec as (typeof INC_PILLS)[number]) ? 'active' : ''
-                      }`}
-                      onClick={() => {
-                        setModalInitialTab('time');
-                        setShowModesModal(true);
-                      }}
-                    >
-                      <strong>Outro</strong>
-                    </button>
-                  </div>
-                </div>
-              )}
+            {/* Ultra-clean 3-button speed row; increment / custom / modes live neatly inside the waterfall modal */}
+            <div className="speed-grid-3">
+              {SPEED_BUTTONS.map((opt) => {
+                const active =
+                  !timeControl.unlimited && !timeControl.perMove && timeControl.initialMs === opt.ms;
+                return (
+                  <button
+                    key={opt.ms}
+                    type="button"
+                    className={`pill-choice ${active ? 'active' : ''}`}
+                    onClick={() =>
+                      setTimeControl({
+                        initialMs: opt.ms,
+                        incrementMs: incSec * 1000,
+                        unlimited: false,
+                      })
+                    }
+                  >
+                    <strong>{opt.label}</strong>
+                    <small>{opt.tag}</small>
+                  </button>
+                );
+              })}
             </div>
 
             <button
@@ -309,9 +260,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
               }}
             >
               <span>
-                ♟️ Modo: <strong>{modeName}</strong>
+                ⚙️ <strong>{modeName}</strong> · {formatTimeControlLabel(effectiveTimeControl)}
+                {teamRelay ? ' · 🤝 3v3' : ''}
               </span>
-              <span className="waterfall-chevron">Escolher modo / Editor →</span>
+              <span className="waterfall-chevron">Ajustar →</span>
             </button>
 
             {error && <p className="error-text">{error}</p>}
@@ -320,10 +272,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
               {creating ? 'Criando mesa...' : '♟️ Criar Mesa Online'}
             </button>
           </form>
-
-          <div className="divider-label">
-            <span>ou entrar por código</span>
-          </div>
 
           <form onSubmit={handleJoinRoom} className="stack-xs">
             <div className="join-inline-row">
@@ -345,56 +293,47 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </form>
         </section>
 
-        {/* Offline Play Modes: Bot Coach + 2 on Same Phone + Training & Puzzles Arena */}
-        <section className="two-col">
+        {/* Compact 3-shortcut row visible immediately without scrolling on mobile! */}
+        <section className="home-quick-grid-3">
           <button
             type="button"
-            className="panel-card offline-entry-card"
+            className="panel-card home-quick-tile"
             onClick={() => {
               ensureName();
               onStartOffline('vs-bot', currentConfig);
             }}
           >
-            <span className="offline-icon">🤖</span>
-            <div>
-              <strong>Contra Bot (Treinador)</strong>
-              <small className="muted-text">Stockfish explica o porquê de cada lance</small>
-            </div>
+            <span className="home-quick-ico">🤖</span>
+            <strong>vs Bot</strong>
+            <small className="muted-text">Treinador IA</small>
           </button>
 
           <button
             type="button"
-            className="panel-card offline-entry-card"
+            className="panel-card home-quick-tile"
             onClick={() => {
               ensureName();
               onStartOffline('pass-and-play', currentConfig);
             }}
           >
-            <span className="offline-icon">📱</span>
-            <div>
-              <strong>2 no Mesmo Celular</strong>
-              <small className="muted-text">Modo solo offline · vira a tela ou fixo</small>
-            </div>
+            <span className="home-quick-ico">📱</span>
+            <strong>2 no Celular</strong>
+            <small className="muted-text">Offline solo</small>
+          </button>
+
+          <button
+            type="button"
+            className="panel-card home-quick-tile home-quick-tile-accent"
+            onClick={() => {
+              ensureName();
+              onOpenTraining();
+            }}
+          >
+            <span className="home-quick-ico">🧩</span>
+            <strong>Treinar</strong>
+            <small className="muted-text">Puzzles · Rush</small>
           </button>
         </section>
-
-        <button
-          type="button"
-          className="panel-card offline-entry-card training-entry-highlight"
-          onClick={() => {
-            ensureName();
-            onOpenTraining();
-          }}
-        >
-          <span className="offline-icon">🧩</span>
-          <div style={{ flex: 1 }}>
-            <strong>Treinar Puzzles, Aberturas &amp; Só Finais</strong>
-            <small className="muted-text">
-              Desafio do Dia (Lichess) · Mate em 1 · Há Mate! · Smothered Mate · Alien Gambit · Caro-Kann · Finais vs Stockfish
-            </small>
-          </div>
-          <span className="badge-accent">Abrir →</span>
-        </button>
 
         {recentMatches.length > 0 && (
           <section className="panel-card stack-xs home-recent-card">
@@ -444,6 +383,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             setModeId(patch.modeId);
             if (patch.customFen) setCustomFen(patch.customFen);
             if (typeof patch.kingOfTable === 'boolean') setKingOfTable(patch.kingOfTable);
+            if (typeof patch.teamRelay === 'boolean') setTeamRelay(patch.teamRelay);
           }}
           onClose={() => setShowModesModal(false)}
         />
