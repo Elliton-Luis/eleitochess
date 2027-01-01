@@ -60,6 +60,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   // Dedicated Modes & Rules modal state
   const [modeId, setModeId] = useState<GameModeId>('classic');
   const [customFen, setCustomFen] = useState<string>(CLASSIC_FEN);
+  const [kingOfTable, setKingOfTable] = useState<boolean>(false);
   const [showModesModal, setShowModesModal] = useState(false);
   const [modalInitialTab, setModalInitialTab] = useState<'mode' | 'time'>('mode');
 
@@ -82,6 +83,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     timeControl: effectiveTimeControl,
     modeId,
     startFen: modeId === 'custom' ? customFen : getModePreset(modeId).fen,
+    kingOfTable,
   };
 
   const ensureName = () => {
@@ -106,6 +108,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           timeControl: effectiveTimeControl,
           modeId,
           customFen: modeId === 'custom' ? customFen : undefined,
+          kingOfTable,
         }),
       });
       if (!res.ok) {
@@ -420,6 +423,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             );
             setModeId(patch.modeId);
             if (patch.customFen) setCustomFen(patch.customFen);
+            if (typeof patch.kingOfTable === 'boolean') setKingOfTable(patch.kingOfTable);
           }}
           onClose={() => setShowModesModal(false)}
         />

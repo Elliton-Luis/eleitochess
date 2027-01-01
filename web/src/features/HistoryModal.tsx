@@ -21,6 +21,7 @@ import {
 import { ChessBoard } from '../board/ChessBoard.tsx';
 import { AnnotationControlBar } from '../components/AnnotationControlBar.tsx';
 import { SandboxBanner } from '../components/SandboxBanner.tsx';
+import { ShareCardModal } from '../components/ShareCardModal.tsx';
 import { useSandboxMoves } from '../hooks/useSandboxMoves.ts';
 import {
   clearMatchHistory,
@@ -29,12 +30,14 @@ import {
   loadMatchHistory,
   type StoredMatch,
 } from '../lib/matchHistory.ts';
+import { generateMatchCardDataUrl } from '../lib/shareCards.ts';
 import {
   evalToWhitePercent,
   formatEvalScore,
   type StockfishEvaluation,
 } from '../lib/stockfish.ts';
 import type { EleitoTheme } from '../lib/themes.ts';
+import { MatchReviewPanel } from './MatchReviewPanel.tsx';
 import { StockfishPanel } from './StockfishPanel.tsx';
 
 interface HistoryModalProps {
@@ -81,6 +84,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
   const [sfEnabled, setSfEnabled] = useState(false);
   const [sfEval, setSfEval] = useState<StockfishEvaluation | null>(null);
   const [sfArrows, setSfArrows] = useState<BoardArrow[]>([]);
+  const [shareCardUrl, setShareCardUrl] = useState<string | null>(null);
 
   const selected = useMemo(
     () => matches.find((m) => m.id === selectedId) ?? matches[0] ?? null,
@@ -381,6 +385,16 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                     }}
                   />
 
+                  <MatchReviewPanel
+                    startFen={selected.startFen}
+                    moves={selected.moves}
+                    onJumpToPly={(ply) => {
+                      setPlaying(false);
+                      sandbox.exitSandbox();
+                      setPlyIdx(ply);
+                    }}
+                  />
+
                   <div className="replay-controls">
                     <button
                       type="button"
@@ -482,6 +496,30 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                   <div className="row-wrap gap-xs align-center">
                     <button
                       type="button"
+                      className="btn btn-primary btn-xs"
+                      onClick={() => {
+                        const lastM = selected.moves[selected.moves.length - 1];
+                        const finalFen = lastM ? lastM.fenAfter : selected.startFen;
+                        setShareCardUrl(
+                          generateMatchCardDataUrl({
+                            roomId: selected.roomId,
+                            whiteName: selected.whiteName,
+                            blackName: selected.blackName,
+                            winner: selected.winner,
+                            reason: selected.reason,
+                            modeId: selected.modeId,
+                            timeLabel: selected.timeLabel,
+                            totalMoves: selected.moves.length,
+                            finalFen,
+                            lastMove: lastM ? { from: lastM.from, to: lastM.to } : null,
+                          })
+                        );
+                      }}
+                    >
+                      📸 Card da Partida
+                    </button>
+                    <button
+                      type="button"
                       className="btn btn-secondary btn-xs"
                       onClick={() => copyText(formatMatchPgn(selected), 'PGN copiado!')}
                     >
@@ -502,6 +540,15 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
           )}
         </div>
       </div>
+
+      {shareCardUrl && selected && (
+        <ShareCardModal
+          title="Card da Partida"
+          filename={`eleitochess-partida-${selected.roomId}.png`}
+          dataUrl={shareCardUrl}
+          onClose={() => setShareCardUrl(null)}
+        />
+      )}
     </div>
   );
 };

@@ -18,10 +18,13 @@ interface TimeConfigModalProps {
   pieceStyle?: PieceStyle;
   initialTab?: 'mode' | 'time';
   showAntiErrorNotice?: boolean;
+  /** Show optional "Rei da Mesa" toggle (for online rooms) */
+  showKingOfTableOption?: boolean;
   onApply: (patch: {
     timeControl: TimeControlConfig;
     modeId: GameModeId;
     customFen?: string;
+    kingOfTable?: boolean;
   }) => void;
   onClose: () => void;
 }
@@ -39,10 +42,12 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
   pieceStyle = 'staunty',
   initialTab = 'mode',
   showAntiErrorNotice = true,
+  showKingOfTableOption = true,
   onApply,
   onClose,
 }) => {
   const [tab, setTab] = useState<'mode' | 'time'>(initialTab);
+  const [kingOfTable, setKingOfTable] = useState<boolean>(Boolean(config.kingOfTable));
   const [unlimited, setUnlimited] = useState(config.timeControl.unlimited);
   const initSec = Math.round(config.timeControl.initialMs / 1000);
   const isPresetBase = !unlimited && [60, 300, 600].includes(initSec);
@@ -104,12 +109,17 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
     if (modeId === 'custom') {
       const check = validateCustomFen(previewFen);
       if (!check.valid) return;
-      onApply({ timeControl: currentTc, modeId: 'custom', customFen: check.normalizedFen });
+      onApply({
+        timeControl: currentTc,
+        modeId: 'custom',
+        customFen: check.normalizedFen,
+        kingOfTable,
+      });
       onClose();
       return;
     }
 
-    onApply({ timeControl: currentTc, modeId });
+    onApply({ timeControl: currentTc, modeId, kingOfTable });
     onClose();
   };
 
@@ -164,6 +174,23 @@ export const TimeConfigModal: React.FC<TimeConfigModalProps> = ({
                   <span>Clique nas casas e monte seu próprio exército livremente!</span>
                 </button>
               </div>
+
+              {showKingOfTableOption && (
+                <label className="checkbox-card king-of-table-toggle">
+                  <input
+                    type="checkbox"
+                    checked={kingOfTable}
+                    onChange={(e) => setKingOfTable(e.target.checked)}
+                  />
+                  <div>
+                    <strong>👑 Modo Rei da Mesa (Quem ganha fica — opcional)</strong>
+                    <div className="muted-text text-sm">
+                      Desativado por padrão. Quando ligado, quem perde vai para a fila da torcida e
+                      o próximo espectador assume a cadeira automaticamente!
+                    </div>
+                  </div>
+                </label>
+              )}
 
               {/* Board is ALWAYS visible showing the exact selected mode & editable in 1 click! */}
               <CustomBoardEditor

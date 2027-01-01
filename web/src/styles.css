@@ -3416,3 +3416,194 @@ select option {
   0%, 100% { transform: scaleY(0.45); }
   50% { transform: scaleY(1); }
 }
+
+/* ===== Anti-Missclick Confirm Move Overlay ===== */
+.sq-pending-confirm {
+  box-shadow: inset 0 0 0 3.5px #22c55e, inset 0 0 18px rgba(34, 197, 94, 0.45) !important;
+}
+
+.confirm-move-floating {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.95);
+  border: 2px solid #4ade80;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+  color: #f8fafc;
+}
+
+.confirm-move-label {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #bbf7d0;
+}
+
+/* ===== Match Review Panel (Gênio / Cirúrgico / Capivarada) ===== */
+.review-meter-card {
+  padding: 11px 12px;
+  border-radius: var(--radius-md);
+  background: #14171f;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+}
+
+.review-progress-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.review-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #81b64c, #22d3ee);
+  transition: width 0.15s ease;
+}
+
+.review-acc-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.review-acc-box {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: #1b202b;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.review-acc-box strong {
+  font-size: 1.15rem;
+  color: #4ade80;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.review-graph-wrap {
+  padding: 6px;
+  border-radius: 9px;
+  background: #0e1118;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.review-graph-svg {
+  width: 100%;
+  height: 70px;
+  display: block;
+}
+
+.review-tiers-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.review-tier-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font-size: 0.74rem;
+  color: #f8fafc;
+}
+
+/* ===== Rivalry Summary (Maior Vítima + Maior Inimigo) ===== */
+.rivalry-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.rivalry-stat-card {
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: #14171f;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rivalry-stat-card strong {
+  font-size: 1.05rem;
+  color: #f8fafc;
+}
+
+.rivalry-stat-card.is-victim {
+  border-color: rgba(74, 222, 128, 0.45);
+  background: rgba(34, 197, 94, 0.1);
+}
+
+.rivalry-stat-card.is-victim > small:first-child {
+  color: #4ade80;
+  font-weight: 800;
+}
+
+.rivalry-stat-card.is-nemesis {
+  border-color: rgba(248, 113, 113, 0.45);
+  background: rgba(239, 68, 68, 0.1);
+}
+
+.rivalry-stat-card.is-nemesis > small:first-child {
+  color: #f87171;
+  font-weight: 800;
+}
+
+/* ===== Share Card Preview Modal ===== */
+.share-card-modal {
+  max-width: 520px;
+}
+
+.share-card-preview-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 8px;
+  border-radius: 14px;
+  background: #0b0e14;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.share-card-img {
+  width: 100%;
+  max-width: 380px;
+  height: auto;
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+/* ===== Rei da Mesa Active Banner ===== */
+.king-table-active-pill {
+  padding: 8px 11px;
+  border-radius: var(--radius-sm);
+  background: rgba(250, 204, 21, 0.14);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  color: #fef08a;
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.king-of-table-toggle {
+  border-color: rgba(250, 204, 21, 0.4) !important;
+  background: rgba(250, 204, 21, 0.08) !important;
+}
+
+@media (max-width: 680px) {
+  .rivalry-summary-grid {
+    grid-template-columns: 1fr;
+  }
+}

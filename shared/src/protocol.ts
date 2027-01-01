@@ -23,6 +23,7 @@ export type ClientMessage =
       timeControl?: Partial<TimeControlConfig>;
       modeId?: GameModeId;
       customFen?: string;
+      kingOfTable?: boolean;
     }
   | {
       type: 'move';
@@ -33,6 +34,7 @@ export type ClientMessage =
   | { type: 'resign' }
   | { type: 'draw-offer' }
   | { type: 'takeback' }
+  | { type: 'give-time' }
   | { type: 'rematch'; swapSides?: boolean }
   | { type: 'bet'; side: Color; amount: number }
   | { type: 'cheer'; side: Color | null }

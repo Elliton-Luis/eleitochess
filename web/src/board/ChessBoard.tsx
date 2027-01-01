@@ -20,6 +20,7 @@ import {
   type PremoveItem,
 } from '@eleitochess/shared';
 import type { PieceStyle } from '../lib/themes.ts';
+import { triggerHaptic } from '../lib/deviceUX.ts';
 import { ArrowsLayer } from './ArrowsLayer.tsx';
 import { LegalMovesLayer } from './LegalMovesLayer.tsx';
 import { MarkersLayer } from './MarkersLayer.tsx';
@@ -42,6 +43,8 @@ interface ChessBoardProps {
   sandboxMode?: boolean;
   /** Rotate top player's pieces 180deg for face-to-face play on one phone */
   flipTopPieces?: boolean;
+  /** Anti-Missclick mode: requires confirming a move before submitting (OFF by default) */
+  confirmMove?: boolean;
   lastMove?: { from: string; to: string } | null;
   pieceStyle: PieceStyle;
   showCoords?: boolean;
@@ -77,6 +80,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   drawLockAll = false,
   sandboxMode = false,
   flipTopPieces = false,
+  confirmMove = false,
   lastMove,
   pieceStyle,
   showCoords = true,
@@ -100,10 +104,16 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
     to: string;
     isPremove: boolean;
   } | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    from: string;
+    to: string;
+    promotion?: PromotionPiece;
+  } | null>(null);
 
   useEffect(() => {
     setSelectedSquare(null);
     setPendingPromo(null);
+    setPendingConfirm(null);
   }, [fen]);
 
   const [dragging, setDragging] = useState<{
@@ -192,6 +202,12 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
           setPendingPromo({ from, to, isPremove: false });
           return true;
         }
+        if (confirmMove && !sandboxMode) {
+          triggerHaptic('confirm');
+          setPendingConfirm({ from, to });
+          setSelectedSquare(null);
+          return true;
+        }
         onPlayMove(from, to);
         setSelectedSquare(null);
         return true;
@@ -212,7 +228,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
 
       return false;
     },
-    [isMyTurn, canPremove, mySeat, fen, premoveQueue, pieceMap, onPlayMove, onEnqueuePremove]
+    [isMyTurn, canPremove, mySeat, fen, premoveQueue, pieceMap, confirmMove, sandboxMode, onPlayMove, onEnqueuePremove]
   );
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -257,6 +273,16 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
     }
 
     if (viewOnly) return;
+
+    // Anti-missclick: tapping the destination square again confirms immediately; tapping elsewhere cancels
+    if (pendingConfirm) {
+      if (sq === pendingConfirm.to) {
+        onPlayMove(pendingConfirm.from, pendingConfirm.to, pendingConfirm.promotion);
+        setPendingConfirm(null);
+        return;
+      }
+      setPendingConfirm(null);
+    }
 
     if (selectedSquare && selectedSquare !== sq) {
       if (attemptMoveOrPremove(selectedSquare, sq)) {
@@ -384,6 +410,8 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
           const isLast = lastMove && (lastMove.from === sq || lastMove.to === sq);
           const isSelected = selectedSquare === sq;
           const isCheck = kingInCheckSq === sq;
+          const isConfirmSq =
+            pendingConfirm && (pendingConfirm.from === sq || pendingConfirm.to === sq);
 
           return (
             <div
@@ -391,7 +419,9 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
               data-square={sq}
               className={`chess-square ${light ? 'sq-light' : 'sq-dark'} ${
                 isLast ? 'sq-last-move' : ''
-              } ${isSelected ? 'sq-selected' : ''} ${isCheck ? 'sq-in-check' : ''}`}
+              } ${isSelected ? 'sq-selected' : ''} ${isCheck ? 'sq-in-check' : ''} ${
+                isConfirmSq ? 'sq-pending-confirm' : ''
+              }`}
             >
               {renderCoordLabels(sq, row, col)}
             </div>
@@ -470,6 +500,34 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
         onToggleArrowLock={onToggleArrowLock}
         onTruncateArrow={onTruncateArrow}
       />
+
+      {pendingConfirm && (
+        <div
+          className="confirm-move-floating"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <span className="confirm-move-label">
+            🛡️ {pendingConfirm.from.toUpperCase()}→{pendingConfirm.to.toUpperCase()}
+          </span>
+          <button
+            type="button"
+            className="btn btn-primary btn-xs confirm-move-yes"
+            onClick={() => {
+              onPlayMove(pendingConfirm.from, pendingConfirm.to, pendingConfirm.promotion);
+              setPendingConfirm(null);
+            }}
+          >
+            ✓ Confirmar
+          </button>
+          <button
+            type="button"
+            className="btn btn-danger-ghost btn-xs"
+            onClick={() => setPendingConfirm(null)}
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {pendingPromo && promoPos && mySeat && (
         <div

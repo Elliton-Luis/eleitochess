@@ -1,4 +1,5 @@
 import type { EmoteEvent } from '@eleitochess/shared';
+import { triggerHaptic } from './deviceUX.ts';
 
 export type SoundPackId = 'sfx' | 'standard' | 'lisp' | 'futuristic' | 'silent';
 
@@ -148,6 +149,64 @@ export function preloadActiveSoundPack(): void {
   }
 }
 
+/** Subtle warm wooden acoustic body thud layered under move/capture for tactile punch */
+function playWoodBodyThud(heavy: boolean, delaySec = 0): void {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const vol = loadSoundSettings().volume;
+  if (vol <= 0) return;
+
+  const t0 = ctx.currentTime + delaySec;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(heavy ? 165 : 195, t0);
+  osc.frequency.exponentialRampToValueAtTime(heavy ? 48 : 68, t0 + (heavy ? 0.085 : 0.055));
+
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.linearRampToValueAtTime((heavy ? 0.26 : 0.16) * vol, t0 + 0.005);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + (heavy ? 0.095 : 0.065));
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(t0);
+  osc.stop(t0 + 0.11);
+}
+
+/** Dignified short minor brass cadence for defeat (~0.55s) */
+function playDignifiedDefeat(): void {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const vol = loadSoundSettings().volume;
+  if (vol <= 0) return;
+
+  const now = ctx.currentTime;
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(1400, now);
+  filter.connect(ctx.destination);
+
+  const note = (freq: number, offset: number, dur: number, peak: number) => {
+    const t0 = now + offset;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, t0);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(peak * vol, t0 + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(g);
+    g.connect(filter);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.02);
+  };
+
+  note(392.0, 0.0, 0.16, 0.18); // G4
+  note(311.13, 0.14, 0.18, 0.18); // Eb4
+  note(261.63, 0.28, 0.34, 0.22); // C4
+  note(130.81, 0.28, 0.36, 0.18); // C3
+}
+
 /**
  * Short (~0.82s), punchy, majestic royal brass & golden chime victory fanfare.
  * Synthesized via Web Audio API with warm filtered brass harmonics + bell shimmer.
@@ -242,22 +301,34 @@ export function playChessSfx(
     | 'lock'
 ): void {
   const s = loadSoundSettings();
+  // Always respect device haptics independently of audio mute
+  if (kind === 'move' || kind === 'castle') triggerHaptic('move');
+  else if (kind === 'capture') triggerHaptic('capture');
+  else if (kind === 'check') triggerHaptic('check');
+  else if (kind === 'lowTime') triggerHaptic('lowTime');
+  else if (kind === 'victory' || kind === 'defeat' || kind === 'end') triggerHaptic('end');
+
   if (s.muteSfx || s.pack === 'silent' || s.volume <= 0) return;
 
   const base = `/sounds/${s.pack}`;
   switch (kind) {
     case 'move':
       playSample(`${base}/Move.mp3`, 1.0);
+      playWoodBodyThud(false);
       break;
     case 'capture':
       playSample(`${base}/Capture.mp3`, 1.15);
+      playWoodBodyThud(true);
       break;
     case 'castle':
       playSample(`${base}/Move.mp3`, 0.95, 0);
+      playWoodBodyThud(false, 0);
       playSample(`${base}/Move.mp3`, 1.05, 0.09);
+      playWoodBodyThud(false, 0.09);
       break;
     case 'check':
       playSample(`${base}/Check.mp3`, 1.15);
+      playWoodBodyThud(true);
       break;
     case 'start':
       playSample(`${base}/GenericNotify.mp3`, 1.0);
@@ -269,13 +340,13 @@ export function playChessSfx(
       playSample(`${base}/GenericNotify.mp3`, 0.95);
       break;
     case 'defeat':
-      playSample(`${base}/Defeat.mp3`, 1.05);
+      playDignifiedDefeat();
       break;
     case 'lowTime':
       playSample(`${base}/LowTime.mp3`, 1.15);
       break;
     case 'premove':
-      playSample(`${base}/Confirmation.mp3`, 0.7);
+      playSample(`${base}/Confirmation.mp3`, 0.72);
       break;
     case 'lock':
       playSample(`${base}/Confirmation.mp3`, 0.85);

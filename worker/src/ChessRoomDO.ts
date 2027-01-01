@@ -7,6 +7,7 @@ import {
   createRoomState,
   disconnectClient,
   getClientSeat,
+  giveTimeToOpponent,
   isValidRoomCode,
   normalizeRoomCode,
   offerOrAcceptDraw,
@@ -129,6 +130,7 @@ export class ChessRoomDO extends DurableObject<Env> {
         timeControl?: Partial<TimeControlConfig>;
         modeId?: GameModeId;
         customFen?: string;
+        kingOfTable?: boolean;
       };
       const now = Date.now();
       const roomId = normalizeRoomCode(body.roomId || '');
@@ -140,11 +142,12 @@ export class ChessRoomDO extends DurableObject<Env> {
         const cleanPass = typeof body.password === 'string' ? body.password.trim().slice(0, 64) : '';
         const passwordHash = cleanPass ? await sha256Hex(`${roomId}:${cleanPass}`) : null;
         state = createRoomState(roomId, body.roomName ?? 'Mesa EleitoChess', now, passwordHash);
-        if (body.timeControl || body.modeId) {
+        if (body.timeControl || body.modeId || typeof body.kingOfTable === 'boolean') {
           updateRoomConfig(state, '__init__', {
             timeControl: body.timeControl,
             modeId: body.modeId,
             customFen: body.customFen,
+            kingOfTable: body.kingOfTable,
           });
         }
         await this.saveState(state);
@@ -372,6 +375,7 @@ export class ChessRoomDO extends DurableObject<Env> {
           timeControl: msg.timeControl,
           modeId: msg.modeId,
           customFen: msg.customFen,
+          kingOfTable: msg.kingOfTable,
         });
         if (!res.ok) {
           this.send(ws, { type: 'error', message: res.error ?? 'Erro ao atualizar regras.' });
@@ -403,7 +407,7 @@ export class ChessRoomDO extends DurableObject<Env> {
         }
         await this.saveState(state);
         await this.scheduleAlarm(state, now);
-        if (res.move) {
+        if (res.move && !(res.finished && state.config.kingOfTable)) {
           this.broadcast({
             type: 'move-applied',
             move: res.move,
@@ -451,6 +455,18 @@ export class ChessRoomDO extends DurableObject<Env> {
         const res = offerOrAcceptTakeback(state, attachment.clientId, now);
         if (!res.ok) {
           this.send(ws, { type: 'error', message: res.error ?? 'Erro ao voltar lance.' });
+          return;
+        }
+        await this.saveState(state);
+        await this.scheduleAlarm(state, now);
+        this.broadcastState(state, now);
+        return;
+      }
+
+      case 'give-time': {
+        const res = giveTimeToOpponent(state, attachment.clientId, now);
+        if (!res.ok) {
+          this.send(ws, { type: 'error', message: res.error ?? 'Não foi possível dar +15s.' });
           return;
         }
         await this.saveState(state);

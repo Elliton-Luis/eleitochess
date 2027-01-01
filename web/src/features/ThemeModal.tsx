@@ -2,6 +2,12 @@ import React, { useState } from 'react';
 import type { Color, PieceSymbol } from '@eleitochess/shared';
 import { ChessPieceSvg } from '../board/pieces.tsx';
 import {
+  loadDevicePrefs,
+  saveDevicePrefs,
+  triggerHaptic,
+  type DevicePrefs,
+} from '../lib/deviceUX.ts';
+import {
   loadSoundSettings,
   playChessSfx,
   preloadActiveSoundPack,
@@ -82,7 +88,14 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
   const [showMoreThemes, setShowMoreThemes] = useState(false);
   const [showColorEditor, setShowColorEditor] = useState(false);
   const [sound, setSound] = useState<SoundSettings>(() => loadSoundSettings());
+  const [devicePrefs, setDevicePrefs] = useState<DevicePrefs>(() => loadDevicePrefs());
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  const updateDevicePref = (patch: Partial<DevicePrefs>) => {
+    const next = saveDevicePrefs({ ...devicePrefs, ...patch });
+    setDevicePrefs(next);
+    if (patch.haptics) triggerHaptic('move');
+  };
 
   const featuredThemes = PRESET_THEMES.filter((t) => t.category === 'featured');
   const colorblindThemes = PRESET_THEMES.filter((t) => t.category === 'colorblind');
@@ -228,7 +241,7 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
             className={tab === 'audio' ? 'active' : ''}
             onClick={() => setTab('audio')}
           >
-            🔊 Sons Reais
+            🔊 Sons & Celular
           </button>
         </div>
 
@@ -491,7 +504,59 @@ export const ThemeModal: React.FC<ThemeModalProps> = ({ theme, onChangeTheme, on
                   >
                     ▶ Vitória
                   </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-xs"
+                    onClick={() => playChessSfx('defeat')}
+                  >
+                    ▶ Derrota
+                  </button>
                 </div>
+              </div>
+
+              <div className="section-block stack-sm">
+                <h3>📱 Controles, Vibração & Tela (Celular)</h3>
+                <label className="checkbox-card">
+                  <input
+                    type="checkbox"
+                    checked={devicePrefs.confirmMove}
+                    onChange={(e) => updateDevicePref({ confirmMove: e.target.checked })}
+                  />
+                  <div>
+                    <strong>🛡️ Modo Anti-Missclick (Confirmar lance)</strong>
+                    <div className="muted-text text-sm">
+                      Desativado por padrão. Pede um toque rápido em ✓ antes de enviar o lance.
+                    </div>
+                  </div>
+                </label>
+
+                <label className="checkbox-card">
+                  <input
+                    type="checkbox"
+                    checked={devicePrefs.haptics}
+                    onChange={(e) => updateDevicePref({ haptics: e.target.checked })}
+                  />
+                  <div>
+                    <strong>📳 Vibração leve (Haptics)</strong>
+                    <div className="muted-text text-sm">
+                      Vibração suave no celular em capturas, xeques e nos últimos 10 segundos.
+                    </div>
+                  </div>
+                </label>
+
+                <label className="checkbox-card">
+                  <input
+                    type="checkbox"
+                    checked={devicePrefs.wakeLock}
+                    onChange={(e) => updateDevicePref({ wakeLock: e.target.checked })}
+                  />
+                  <div>
+                    <strong>🔒 Impedir tela de apagar (Wake Lock)</strong>
+                    <div className="muted-text text-sm">
+                      Mantém a tela do celular acesa durante partidas ativas e no modo 2 no celular.
+                    </div>
+                  </div>
+                </label>
               </div>
             </div>
           )}

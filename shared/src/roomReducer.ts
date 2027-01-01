@@ -30,6 +30,9 @@ export const MAX_SPECTATORS = 4;
 export const MAX_BET_OPEN_PLY = 4; // Apostas abertas até o fim do 2º lance completo (4 plies)
 export const MIN_BET_AMOUNT = 10;
 export const MAX_BET_AMOUNT = 100_000;
+export const TIME_GIFT_MS = 15_000;
+export const TIME_GIFT_COOLDOWN_MS = 10_000;
+export const MAX_TIME_GIFTS_PER_MATCH = 4;
 
 export function createRoomState(
   roomId: string,
@@ -47,6 +50,7 @@ export function createRoomState(
       timeControl: { ...DEFAULT_TIME_CONTROL },
       modeId: 'classic',
       startFen: CLASSIC_FEN,
+      kingOfTable: false,
     },
     seats: { w: null, b: null },
     spectators: {},
@@ -56,6 +60,10 @@ export function createRoomState(
     clock: createInitialClock(DEFAULT_TIME_CONTROL),
     drawOfferBy: null,
     takebackOfferBy: null,
+    timeGifts: {
+      w: { count: 0, lastAt: 0 },
+      b: { count: 0, lastAt: 0 },
+    },
     rematchVotes: { w: false, b: false },
     bets: {},
     lastSettlements: [],
@@ -116,6 +124,10 @@ export function toPublicRoomState(state: RoomState, nowMs: number): PublicRoomSt
     clock: state.clock,
     drawOfferBy: state.drawOfferBy,
     takebackOfferBy: state.takebackOfferBy,
+    timeGiftsRemaining: {
+      w: Math.max(0, MAX_TIME_GIFTS_PER_MATCH - (state.timeGifts?.w.count ?? 0)),
+      b: Math.max(0, MAX_TIME_GIFTS_PER_MATCH - (state.timeGifts?.b.count ?? 0)),
+    },
     rematchVotes: state.rematchVotes,
     bets: Object.values(state.bets),
     lastSettlements: state.lastSettlements,
@@ -296,6 +308,7 @@ export function updateRoomConfig(
     timeControl?: Partial<TimeControlConfig>;
     modeId?: GameModeId;
     customFen?: string;
+    kingOfTable?: boolean;
   }
 ): { ok: boolean; error?: string } {
   if (state.status === 'playing') {
@@ -309,6 +322,10 @@ export function updateRoomConfig(
 
   if (patch.timeControl) {
     state.config.timeControl = sanitizeTimeControl(patch.timeControl);
+  }
+
+  if (typeof patch.kingOfTable === 'boolean') {
+    state.config.kingOfTable = patch.kingOfTable;
   }
 
   if (patch.modeId) {
@@ -372,6 +389,10 @@ function resetToLobby(state: RoomState): void {
   state.clock = createInitialClock(state.config.timeControl);
   state.drawOfferBy = null;
   state.takebackOfferBy = null;
+  state.timeGifts = {
+    w: { count: 0, lastAt: 0 },
+    b: { count: 0, lastAt: 0 },
+  };
   state.rematchVotes = { w: false, b: false };
   state.result = null;
 }
@@ -387,6 +408,10 @@ function startMatch(state: RoomState, nowMs: number): void {
   state.moves = [];
   state.drawOfferBy = null;
   state.takebackOfferBy = null;
+  state.timeGifts = {
+    w: { count: 0, lastAt: 0 },
+    b: { count: 0, lastAt: 0 },
+  };
   state.rematchVotes = { w: false, b: false };
   state.result = null;
   state.lastSettlements = [];
@@ -458,6 +483,30 @@ function finishMatch(
   state.result = { winner, reason, finishedAt: nowMs };
   state.lastSettlements = settleBets(state, winner);
   state.bets = {};
+
+  // Optional "Rei da Mesa" (Winner Stays): rotate loser out and next queued spectator in!
+  if (state.config.kingOfTable && winner !== 'draw') {
+    const loserColor: Color = winner === 'w' ? 'b' : 'w';
+    const nextChallenger = Object.values(state.spectators)[0];
+    const loserSeat = state.seats[loserColor];
+    if (nextChallenger && loserSeat) {
+      delete state.spectators[nextChallenger.clientId];
+      state.seats[loserColor] = {
+        clientId: nextChallenger.clientId,
+        name: nextChallenger.name,
+        tokenHash: '',
+        ready: false,
+        connected: true,
+        latencyMs: null,
+      };
+      // Move loser to the back of the spectator queue
+      state.spectators[loserSeat.clientId] = {
+        clientId: loserSeat.clientId,
+        name: loserSeat.name,
+        cheeringFor: null,
+      };
+    }
+  }
 }
 
 export function checkClockTimeout(state: RoomState, nowMs: number): boolean {
@@ -612,6 +661,58 @@ export function offerOrAcceptTakeback(
 
   state.takebackOfferBy = seatColor;
   return { ok: true, accepted: false };
+}
+
+/**
+ * Friendly +15s time gift to opponent with built-in safe lock (10s cooldown & max 4 gifts/match).
+ */
+export function giveTimeToOpponent(
+  state: RoomState,
+  clientId: string,
+  nowMs: number
+): { ok: boolean; giverName?: string; receiverName?: string; error?: string } {
+  if (state.status !== 'playing') {
+    return { ok: false, error: 'Só é possível dar +15s durante uma partida ativa.' };
+  }
+  if (state.config.timeControl.unlimited) {
+    return { ok: false, error: 'Esta partida está sem relógio.' };
+  }
+  const seatColor = getClientSeat(state, clientId);
+  if (!seatColor) {
+    return { ok: false, error: 'Apenas jogadores na mesa podem dar +15s.' };
+  }
+  if (!state.timeGifts) {
+    state.timeGifts = { w: { count: 0, lastAt: 0 }, b: { count: 0, lastAt: 0 } };
+  }
+  const tracker = state.timeGifts[seatColor];
+  if (tracker.count >= MAX_TIME_GIFTS_PER_MATCH) {
+    return {
+      ok: false,
+      error: `Limite de ${MAX_TIME_GIFTS_PER_MATCH} bônus de +15s nesta partida atingido.`,
+    };
+  }
+  if (tracker.lastAt > 0 && nowMs - tracker.lastAt < TIME_GIFT_COOLDOWN_MS) {
+    const waitSec = Math.ceil((TIME_GIFT_COOLDOWN_MS - (nowMs - tracker.lastAt)) / 1000);
+    return {
+      ok: false,
+      error: `Trava de segurança: aguarde ${waitSec}s para dar +15s novamente.`,
+    };
+  }
+
+  const oppColor: Color = seatColor === 'w' ? 'b' : 'w';
+  if (oppColor === 'w') {
+    state.clock.whiteMs += TIME_GIFT_MS;
+  } else {
+    state.clock.blackMs += TIME_GIFT_MS;
+  }
+  tracker.count += 1;
+  tracker.lastAt = nowMs;
+
+  return {
+    ok: true,
+    giverName: state.seats[seatColor]?.name,
+    receiverName: state.seats[oppColor]?.name,
+  };
 }
 
 export function resignMatch(

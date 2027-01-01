@@ -119,6 +119,8 @@ export interface RoomConfig {
   timeControl: TimeControlConfig;
   modeId: GameModeId;
   startFen: string;
+  /** Optional "Rei da Mesa" (Winner Stays) queue rotation — OFF by default */
+  kingOfTable?: boolean;
 }
 
 export interface HeadToHeadSummary {
@@ -147,6 +149,11 @@ export interface RoomState {
   clock: ClockState;
   drawOfferBy: Color | null;
   takebackOfferBy: Color | null;
+  /** Safe-lock tracking for +15s time gifts (count & last timestamp per color) */
+  timeGifts?: {
+    w: { count: number; lastAt: number };
+    b: { count: number; lastAt: number };
+  };
   rematchVotes: {
     w: boolean;
     b: boolean;
@@ -174,6 +181,10 @@ export interface PublicRoomState {
   clock: ClockState;
   drawOfferBy: Color | null;
   takebackOfferBy: Color | null;
+  timeGiftsRemaining: {
+    w: number;
+    b: number;
+  };
   rematchVotes: {
     w: boolean;
     b: boolean;

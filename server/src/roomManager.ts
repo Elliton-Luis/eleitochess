@@ -8,6 +8,7 @@ import {
   createRoomState,
   disconnectClient,
   getClientSeat,
+  giveTimeToOpponent,
   isValidRoomCode,
   normalizeRoomCode,
   offerOrAcceptDraw,
@@ -105,6 +106,7 @@ export class RoomManager {
     timeControl?: Partial<TimeControlConfig>;
     modeId?: GameModeId;
     customFen?: string;
+    kingOfTable?: boolean;
   }): RoomState {
     const now = Date.now();
     let roomId = options?.roomId ? sanitizeRoomId(options.roomId) : generateRoomId();
@@ -122,11 +124,12 @@ export class RoomManager {
     const passwordHash = cleanPass ? hashRoomPassword(roomId, cleanPass) : null;
 
     const state = createRoomState(roomId, options?.roomName ?? 'Mesa EleitoChess', now, passwordHash);
-    if (options?.timeControl || options?.modeId) {
+    if (options?.timeControl || options?.modeId || typeof options?.kingOfTable === 'boolean') {
       updateRoomConfig(state, '__init__', {
         timeControl: options.timeControl,
         modeId: options.modeId,
         customFen: options.customFen,
+        kingOfTable: options.kingOfTable,
       });
     }
 
@@ -260,6 +263,7 @@ export class RoomManager {
           timeControl: msg.timeControl,
           modeId: msg.modeId,
           customFen: msg.customFen,
+          kingOfTable: msg.kingOfTable,
         });
         if (!res.ok) {
           this.send(ws, { type: 'error', message: res.error ?? 'Erro ao atualizar regras.' });
@@ -289,7 +293,8 @@ export class RoomManager {
         }
         this.rescheduleClockTimeout(room, now);
         // Broadcast tiny incremental delta instead of full move list (>95% bandwidth savings!)
-        if (res.move) {
+        // When Rei da Mesa rotates seats at match end, broadcast full state so seats update cleanly!
+        if (res.move && !(res.finished && room.state.config.kingOfTable)) {
           this.broadcast(room, {
             type: 'move-applied',
             move: res.move,
@@ -335,6 +340,17 @@ export class RoomManager {
         const res = offerOrAcceptTakeback(room.state, client.clientId, now);
         if (!res.ok) {
           this.send(ws, { type: 'error', message: res.error ?? 'Erro ao voltar lance.' });
+          return;
+        }
+        this.rescheduleClockTimeout(room, now);
+        this.broadcastState(room, now);
+        return;
+      }
+
+      case 'give-time': {
+        const res = giveTimeToOpponent(room.state, client.clientId, now);
+        if (!res.ok) {
+          this.send(ws, { type: 'error', message: res.error ?? 'Não foi possível dar +15s.' });
           return;
         }
         this.rescheduleClockTimeout(room, now);

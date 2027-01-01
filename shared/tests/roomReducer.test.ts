@@ -5,7 +5,9 @@ import {
   checkClockTimeout,
   createRoomState,
   disconnectClient,
+  giveTimeToOpponent,
   MAX_ROOM_CAPACITY,
+  MAX_TIME_GIFTS_PER_MATCH,
   offerOrAcceptDraw,
   placeSpectatorBet,
   requestRematch,
@@ -14,6 +16,8 @@ import {
   setSpectatorCheer,
   sitOnChair,
   standFromChair,
+  TIME_GIFT_COOLDOWN_MS,
+  TIME_GIFT_MS,
   toPublicRoomState,
   updateRoomConfig,
   updateSeatLatency,
@@ -271,5 +275,52 @@ describe('roomReducer', () => {
     const pub = toPublicRoomState(state, 2000);
     expect(pub.seats.w?.latencyMs).toBe(48);
     expect(pub.seats.b?.latencyMs).toBe(185);
+  });
+
+  it('supports optional Rei da Mesa (OFF by default) queue rotation and +15s time gift safe lock', () => {
+    const state = createRoomState('mesa-7', 'Mesa Rei', 1000);
+    expect(state.config.kingOfTable).toBe(false);
+
+    addOrReconnectClient(state, 'p1', 'Ana', 'h1');
+    addOrReconnectClient(state, 'p2', 'Beto', 'h2');
+    addOrReconnectClient(state, 's1', 'Carlos', 'h3');
+    addOrReconnectClient(state, 's2', 'Duda', 'h4');
+
+    sitOnChair(state, 'p1', 'Ana', 'h1', 'w');
+    sitOnChair(state, 'p2', 'Beto', 'h2', 'b');
+    updateRoomConfig(state, 'p1', {
+      kingOfTable: true,
+      timeControl: { initialMs: 60_000, incrementMs: 0, unlimited: false },
+    });
+    expect(state.config.kingOfTable).toBe(true);
+
+    setSeatReady(state, 'p1', true, 2000);
+    setSeatReady(state, 'p2', true, 2000);
+
+    // Give +15s to opponent works
+    const g1 = giveTimeToOpponent(state, 'p1', 3000);
+    expect(g1.ok).toBe(true);
+    expect(state.clock.blackMs).toBe(60_000 + TIME_GIFT_MS);
+
+    // Safe lock blocks immediate double-tap within cooldown
+    const gFast = giveTimeToOpponent(state, 'p1', 4000);
+    expect(gFast.ok).toBe(false);
+
+    // After cooldown, up to MAX_TIME_GIFTS_PER_MATCH allowed, then blocked
+    let t = 3000;
+    for (let i = 1; i < MAX_TIME_GIFTS_PER_MATCH; i++) {
+      t += TIME_GIFT_COOLDOWN_MS + 100;
+      expect(giveTimeToOpponent(state, 'p1', t).ok).toBe(true);
+    }
+    t += TIME_GIFT_COOLDOWN_MS + 100;
+    expect(giveTimeToOpponent(state, 'p1', t).ok).toBe(false);
+
+    // Black resigns -> White (Ana) stays, Beto moves to spectator queue, Carlos (1st spectator) takes Black seat!
+    resignMatch(state, 'p2', t + 500);
+    expect(state.seats.w?.clientId).toBe('p1');
+    expect(state.seats.b?.clientId).toBe('s1');
+    expect(state.seats.b?.name).toBe('Carlos');
+    expect(state.spectators['p2']?.name).toBe('Beto');
+    expect(Object.keys(state.spectators)).toEqual(['s2', 'p2']);
   });
 });

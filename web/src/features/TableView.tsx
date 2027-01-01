@@ -39,8 +39,16 @@ import { ChessPieceSvg } from '../board/pieces.tsx';
 import { AnnotationControlBar } from '../components/AnnotationControlBar.tsx';
 import { EleitoLogo } from '../components/Logo.tsx';
 import { SandboxBanner } from '../components/SandboxBanner.tsx';
+import { ShareCardModal } from '../components/ShareCardModal.tsx';
 import { useChessRoom } from '../hooks/useChessRoom.ts';
 import { useSandboxMoves } from '../hooks/useSandboxMoves.ts';
+import {
+  loadDevicePrefs,
+  saveDevicePrefs,
+  subscribeDevicePrefs,
+  useScreenWakeLock,
+  type DevicePrefs,
+} from '../lib/deviceUX.ts';
 import {
   CAPIVARA_AID_COINS,
   getRivalRecord,
@@ -50,6 +58,7 @@ import {
   setWalletBalance,
 } from '../lib/localStats.ts';
 import { saveMatchToHistory } from '../lib/matchHistory.ts';
+import { generateMatchCardDataUrl } from '../lib/shareCards.ts';
 import { isSfxMuted, playChessSfx, setSfxMuted } from '../lib/sound.ts';
 import {
   evalToWhitePercent,
@@ -59,6 +68,7 @@ import {
 import type { EleitoTheme } from '../lib/themes.ts';
 import { EmoteBar } from './EmoteBar.tsx';
 import { InviteModal } from './InviteModal.tsx';
+import { MatchReviewPanel } from './MatchReviewPanel.tsx';
 import { SpectatorPanel } from './SpectatorPanel.tsx';
 import { StockfishPanel } from './StockfishPanel.tsx';
 import { TimeConfigModal } from './TimeConfigModal.tsx';
@@ -150,9 +160,15 @@ export const TableView: React.FC<TableViewProps> = ({
   const [hideMoves, setHideMoves] = useState(false);
   const [swapRematch, setSwapRematch] = useState(true);
   const [confirmResign, setConfirmResign] = useState(false);
+  const [confirmGiveTime, setConfirmGiveTime] = useState(false);
+  const [matchCardUrl, setMatchCardUrl] = useState<string | null>(null);
+  const [devicePrefs, setDevicePrefs] = useState<DevicePrefs>(() => loadDevicePrefs());
   const [sfxMuted, setSfxMutedState] = useState(() => isSfxMuted());
   const [walletCoins, setWalletCoins] = useState(() => getWalletBalance());
   const [h2hTick, setH2hTick] = useState(0);
+
+  useEffect(() => subscribeDevicePrefs(setDevicePrefs), []);
+  useScreenWakeLock(roomState?.status === 'playing');
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -936,6 +952,18 @@ export const TableView: React.FC<TableViewProps> = ({
             • <strong>3× direito (2s)</strong> trava casa · <strong>esquerdo após seta</strong>{' '}
             trava seta.
           </p>
+
+          <label className="checkbox-card">
+            <input
+              type="checkbox"
+              checked={devicePrefs.confirmMove}
+              onChange={(e) => {
+                const next = saveDevicePrefs({ ...devicePrefs, confirmMove: e.target.checked });
+                setDevicePrefs(next);
+              }}
+            />
+            <span>🛡️ Modo Anti-Missclick (confirmar lance)</span>
+          </label>
         </div>
       );
     }
@@ -961,6 +989,12 @@ export const TableView: React.FC<TableViewProps> = ({
                 )}
               </div>
             </div>
+
+            {roomState.config.kingOfTable && (
+              <div className="king-table-active-pill">
+                👑 <strong>Rei da Mesa ATIVO</strong> — quem ganha fica, quem perde vai para a fila!
+              </div>
+            )}
 
             {isStrictSpectator ? (
               <div className="spectator-only-banner">
@@ -1100,6 +1134,29 @@ export const TableView: React.FC<TableViewProps> = ({
                 </button>
               </div>
             )}
+
+            {mySeat && !roomState.config.timeControl.unlimited && (
+              <button
+                type="button"
+                className={`btn btn-xs ${confirmGiveTime ? 'btn-primary' : 'btn-secondary'}`}
+                disabled={(roomState.timeGiftsRemaining?.[mySeat] ?? 0) <= 0}
+                onClick={() => {
+                  if (!confirmGiveTime) {
+                    setConfirmGiveTime(true);
+                    window.setTimeout(() => setConfirmGiveTime(false), 3500);
+                    return;
+                  }
+                  room.giveTime();
+                  setConfirmGiveTime(false);
+                  showToast('⏱️ +15 segundos adicionados ao relógio do oponente!');
+                }}
+                title="Doar +15 segundos para o oponente (com trava de segurança)"
+              >
+                {confirmGiveTime
+                  ? '🔒 Confirmar +15s pro rival?'
+                  : `⏱️ +15s pro rival (${roomState.timeGiftsRemaining?.[mySeat] ?? 0} rest.)`}
+              </button>
+            )}
           </>
         )}
 
@@ -1187,6 +1244,46 @@ export const TableView: React.FC<TableViewProps> = ({
                 setSfArrows(arrows);
               }}
             />
+
+            <MatchReviewPanel
+              startFen={roomState.config.startFen}
+              moves={roomState.moves}
+              onJumpToPly={(ply) => {
+                sandbox.exitSandbox();
+                setReviewPly(ply === roomState.moves.length ? null : ply);
+              }}
+            />
+
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => {
+                const lastM = roomState.moves[roomState.moves.length - 1];
+                setMatchCardUrl(
+                  generateMatchCardDataUrl({
+                    roomId: roomState.roomId,
+                    whiteName: roomState.seats.w?.name ?? 'Brancas',
+                    blackName: roomState.seats.b?.name ?? 'Pretas',
+                    winner: roomState.result!.winner,
+                    reason: roomState.result!.reason,
+                    modeId: roomState.config.modeId,
+                    timeLabel: formatTimeControlLabel(roomState.config.timeControl),
+                    totalMoves: roomState.moves.length,
+                    finalFen: roomState.fen,
+                    lastMove: lastM ? { from: lastM.from, to: lastM.to } : null,
+                    h2h: h2hBanner
+                      ? {
+                          wWins: h2hBanner.wWins,
+                          bWins: h2hBanner.bWins,
+                          draws: h2hBanner.draws,
+                        }
+                      : null,
+                  })
+                );
+              }}
+            >
+              📸 Gerar Card da Partida
+            </button>
 
             {canEditConfig && (
               <button
@@ -1563,6 +1660,7 @@ export const TableView: React.FC<TableViewProps> = ({
                 drawMode={drawMode}
                 drawLockAll={drawLockAll}
                 sandboxMode={sandbox.isActive}
+                confirmMove={devicePrefs.confirmMove}
                 lastMove={boardLastMove}
                 pieceStyle={theme.pieceStyle}
                 showCoords={theme.showCoords}
@@ -1762,6 +1860,15 @@ export const TableView: React.FC<TableViewProps> = ({
           pieceStyle={theme.pieceStyle}
           onApply={(patch) => room.updateConfig(patch)}
           onClose={() => setShowConfigModal(false)}
+        />
+      )}
+
+      {matchCardUrl && (
+        <ShareCardModal
+          title="Card da Partida"
+          filename={`eleitochess-mesa-${roomState.roomId}.png`}
+          dataUrl={matchCardUrl}
+          onClose={() => setMatchCardUrl(null)}
         />
       )}
     </div>

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { ShareCardModal } from '../components/ShareCardModal.tsx';
 import {
   clearAllH2hStats,
   exportStatsJson,
@@ -6,6 +7,10 @@ import {
   loadH2hStats,
   type RivalRecord,
 } from '../lib/localStats.ts';
+import {
+  computePlayerRivalryHighlights,
+  generatePlayerProfileCardDataUrl,
+} from '../lib/shareCards.ts';
 
 interface StatsModalProps {
   playerName: string;
@@ -24,8 +29,21 @@ export const StatsModal: React.FC<StatsModalProps> = ({
   const [showImport, setShowImport] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [profileCardUrl, setProfileCardUrl] = useState<string | null>(null);
 
   const list = Object.entries(rivals).sort((a, b) => b[1].updatedAt - a[1].updatedAt);
+  const summary = useMemo(
+    () => computePlayerRivalryHighlights(Object.values(rivals)),
+    [rivals]
+  );
+
+  const openProfileCard = () => {
+    const url = generatePlayerProfileCardDataUrl({
+      playerName: nameInput.trim() || playerName || 'Jogador',
+      rivals: Object.values(rivals),
+    });
+    setProfileCardUrl(url);
+  };
 
   const handleSaveName = (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,6 +118,41 @@ export const StatsModal: React.FC<StatsModalProps> = ({
 
           {feedback && <div className="info-banner">{feedback}</div>}
 
+          {/* Summary & Rival Highlights (Maior Vítima + Maior Inimigo) */}
+          <div className="rivalry-summary-grid">
+            <div className="rivalry-stat-card">
+              <small className="muted-text">📊 Histórico Geral</small>
+              <strong>
+                {summary.wins}V · {summary.draws}E · {summary.losses}D
+              </strong>
+              <small className="muted-text">
+                {summary.total} partidas ({summary.winRate}% vitórias)
+              </small>
+            </div>
+            <div className="rivalry-stat-card is-victim">
+              <small>🎯 Maior Vítima</small>
+              <strong>{summary.victim ? summary.victim.displayName : '—'}</strong>
+              <small className="muted-text">
+                {summary.victim ? `${summary.victim.wins} vitórias sobre` : 'Sem vítimas ainda'}
+              </small>
+            </div>
+            <div className="rivalry-stat-card is-nemesis">
+              <small>😈 Maior Inimigo</small>
+              <strong>{summary.nemesis ? summary.nemesis.displayName : 'Invicto! 👑'}</strong>
+              <small className="muted-text">
+                {summary.nemesis ? `${summary.nemesis.losses} derrotas para` : 'Nenhuma derrota'}
+              </small>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={openProfileCard}
+          >
+            📸 Gerar Card do Jogador (PNG para compartilhar)
+          </button>
+
           <div className="section-block">
             <h3>Confrontos Diretos Salvos neste Navegador</h3>
             {list.length === 0 ? (
@@ -172,6 +225,15 @@ export const StatsModal: React.FC<StatsModalProps> = ({
           )}
         </div>
       </div>
+
+      {profileCardUrl && (
+        <ShareCardModal
+          title="Card do Histórico do Jogador"
+          filename={`eleitochess-perfil-${(playerName || 'jogador').toLowerCase()}.png`}
+          dataUrl={profileCardUrl}
+          onClose={() => setProfileCardUrl(null)}
+        />
+      )}
     </div>
   );
 };

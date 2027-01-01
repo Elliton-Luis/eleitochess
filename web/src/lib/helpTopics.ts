@@ -144,9 +144,9 @@ export const HELP_TOPICS: ReadonlyArray<HelpTopic> = [
     summary:
       'Recursos pensados para jogar entre amigos com leveza, sem precisar sair da sala entre partidas.',
     bullets: [
-      '↩️ Voltar lance (Takeback): peça ao amigo para desfazer um clique errado; só volta se ele aceitar.',
-      '🔁 Revanche com opção de inverter cores, ou ⚙️ Mudar Modo/Tempo na mesma sala.',
-      '🎭 Memes sonoros flutuantes e 📣 Bolão de moedas virtuais da torcida (aberto até o 2º lance; zerou? Use o 🦫 Auxílio Capivara!).',
+      '↩️ Voltar lance (Takeback) e ⏱️ +15s pro rival (com trava de segurança de 2 toques e limite por partida).',
+      '👑 Modo Rei da Mesa (opcional, desativado por padrão): quem ganha fica e o próximo espectador da fila entra automaticamente!',
+      '🎭 Memes sonoros flutuantes e 📣 Bolão de moedas virtuais da torcida (zerou? Use o 🦫 Auxílio Capivara!).',
     ],
     keywords: [
       'voltar lance', 'takeback', 'desfazer', 'empate', 'desistir', 'revanche', 'jogar de novo',
@@ -265,7 +265,7 @@ export const HELP_TOPICS: ReadonlyArray<HelpTopic> = [
     bullets: [
       'Sequência ideal 1→2→3 no tabuleiro: 1. Você (verde) → 2. Resposta do Rival (azul tracejada) → 3. Você de novo (verde).',
       'Pior lance SEMPRE em seta vermelha (??): mostra a pior jogada legal da posição e a consequência/punição do adversário.',
-      'Barra de avaliação vertical ao vivo (+ vantagem Brancas, - vantagem Pretas, M# mate forçado).',
+      '📊 Medidores da Partida (pós-jogo): analisa a partida inteira com gráfico de vantagem e classifica lances em ⚡ Gênio, 🎯 Cirúrgico, 👍 Sólido, 😬 Vacilo, 💥 Deslize e 🦫 Capivarada!',
     ],
     keywords: [
       'stockfish', 'analise', 'analisar', 'engine', 'ia', 'melhor jogada', 'melhor lance',
@@ -317,9 +317,9 @@ export const HELP_TOPICS: ReadonlyArray<HelpTopic> = [
     summary:
       'Personalize tabuleiro, peças, pacotes de áudio real gravado e instale o EleitoChess como aplicativo no celular.',
     bullets: [
-      '13 temas com prévia ao vivo 4×4 (incluindo Apple Glass P&B de alto contraste, Madeira, Pedra, Medieval e 3 temas para Daltonismo) + 10 estilos de peças.',
-      '5 pacotes de som gravados (madeira pesada, torneio, seca, futurista, silencioso) + fanfarra majestosa de vitória. Acessível até no meio da partida!',
-      '📲 PWA: adicione à tela inicial do celular pelo menu do navegador para abrir em tela cheia como app nativo.',
+      '13 temas com prévia ao vivo 4×4 (Apple Glass P&B, Madeira, Pedra, Medieval, Daltonismo) + 10 estilos de peças + 5 pacotes de som com testador ao vivo.',
+      '📱 Modo Anti-Missclick (confirmar lance), 📳 Vibração leve (Haptics) e 🔒 Wake Lock (não apagar tela) na aba Sons & Celular.',
+      '📸 Gere Cards PNG prontos pro WhatsApp tanto da Partida quanto do Histórico Geral do Jogador (Vitórias, Derrotas, 🎯 Maior Vítima e 😈 Maior Inimigo)!',
     ],
     keywords: [
       'tema', 'temas', 'visual', 'apple', 'glass', 'vidro', 'daltonico', 'daltonismo', 'acessibilidade',

@@ -88,6 +88,7 @@ const server = http.createServer(async (req, res) => {
             : undefined,
         modeId: typeof body.modeId === 'string' ? (body.modeId as GameModeId) : undefined,
         customFen: typeof body.customFen === 'string' ? body.customFen : undefined,
+        kingOfTable: typeof body.kingOfTable === 'boolean' ? body.kingOfTable : undefined,
       });
       const now = Date.now();
       sendJson(res, 201, {

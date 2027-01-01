@@ -35,9 +35,18 @@ import { ChessBoard } from '../board/ChessBoard.tsx';
 import { ChessPieceSvg } from '../board/pieces.tsx';
 import { AnnotationControlBar } from '../components/AnnotationControlBar.tsx';
 import { SandboxBanner } from '../components/SandboxBanner.tsx';
+import { ShareCardModal } from '../components/ShareCardModal.tsx';
 import { useSandboxMoves } from '../hooks/useSandboxMoves.ts';
+import {
+  loadDevicePrefs,
+  saveDevicePrefs,
+  subscribeDevicePrefs,
+  useScreenWakeLock,
+  type DevicePrefs,
+} from '../lib/deviceUX.ts';
 import { saveMatchToHistory } from '../lib/matchHistory.ts';
 import { explainChessMove } from '../lib/moveExplainer.ts';
+import { generateMatchCardDataUrl } from '../lib/shareCards.ts';
 import { isSfxMuted, playChessSfx, setSfxMuted } from '../lib/sound.ts';
 import {
   BOT_LEVELS,
@@ -48,6 +57,7 @@ import {
   type StockfishEvaluation,
 } from '../lib/stockfish.ts';
 import type { EleitoTheme } from '../lib/themes.ts';
+import { MatchReviewPanel } from './MatchReviewPanel.tsx';
 import { StockfishPanel } from './StockfishPanel.tsx';
 import { TimeConfigModal } from './TimeConfigModal.tsx';
 
@@ -123,7 +133,11 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [hideMoves, setHideMoves] = useState(false);
+  const [matchCardUrl, setMatchCardUrl] = useState<string | null>(null);
+  const [devicePrefs, setDevicePrefs] = useState<DevicePrefs>(() => loadDevicePrefs());
   const [sfxMuted, setSfxMutedState] = useState(() => isSfxMuted());
+
+  useEffect(() => subscribeDevicePrefs(setDevicePrefs), []);
 
   // Post-game Stockfish review directly on board
   const [sfEnabled, setSfEnabled] = useState(false);
@@ -135,6 +149,8 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
   const turn = getTurnFromFen(fen);
   const isPlaying = result === null;
   const botColor: Color = humanColor === 'w' ? 'b' : 'w';
+
+  useScreenWakeLock(isPlaying);
 
   useEffect(() => {
     return () => {
@@ -644,6 +660,7 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
                   orientation !== 'side' &&
                   (autoFlipSolo || faceToFacePieces)
                 }
+                confirmMove={devicePrefs.confirmMove}
                 lastMove={activeLastMove}
                 pieceStyle={theme.pieceStyle}
                 showCoords={theme.showCoords}
@@ -796,6 +813,16 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
                 />
                 <span>💬 Bot explica o porquê de cada lance</span>
               </label>
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={devicePrefs.confirmMove}
+                  onChange={(e) =>
+                    setDevicePrefs(saveDevicePrefs({ ...devicePrefs, confirmMove: e.target.checked }))
+                  }
+                />
+                <span>🛡️ Modo Anti-Missclick (confirmar lance)</span>
+              </label>
             </div>
           )}
 
@@ -818,6 +845,16 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
                   onChange={(e) => setFaceToFacePieces(e.target.checked)}
                 />
                 <span>🙃 Peças do adversário 180° (mesa cara a cara sem girar tela)</span>
+              </label>
+              <label className="checkbox-card">
+                <input
+                  type="checkbox"
+                  checked={devicePrefs.confirmMove}
+                  onChange={(e) =>
+                    setDevicePrefs(saveDevicePrefs({ ...devicePrefs, confirmMove: e.target.checked }))
+                  }
+                />
+                <span>🛡️ Modo Anti-Missclick (confirmar lance)</span>
               </label>
               <button
                 type="button"
@@ -883,6 +920,39 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
                   setSfArrows(arrows);
                 }}
               />
+
+              <MatchReviewPanel
+                startFen={config.startFen}
+                moves={moves}
+                onJumpToPly={(ply) => {
+                  sandbox.exitSandbox();
+                  setReviewPly(ply === moves.length ? null : ply);
+                }}
+              />
+
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  const lastM = moves[moves.length - 1];
+                  setMatchCardUrl(
+                    generateMatchCardDataUrl({
+                      roomId: kind === 'vs-bot' ? 'BOT00' : 'SOLO0',
+                      whiteName: whiteLabel,
+                      blackName: blackLabel,
+                      winner: result.winner,
+                      reason: result.reason,
+                      modeId: config.modeId,
+                      timeLabel: formatTimeControlLabel(config.timeControl),
+                      totalMoves: moves.length,
+                      finalFen: fen,
+                      lastMove: lastM ? { from: lastM.from, to: lastM.to } : null,
+                    })
+                  );
+                }}
+              >
+                📸 Gerar Card da Partida
+              </button>
 
               <div className="row-wrap gap-xs">
                 <button type="button" className="btn btn-primary btn-sm flex-1" onClick={() => resetGame()}>
@@ -976,6 +1046,7 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
           config={config}
           pieceStyle={theme.pieceStyle}
           showAntiErrorNotice={false}
+          showKingOfTableOption={false}
           onApply={(patch: {
             timeControl: TimeControlConfig;
             modeId: GameModeId;
@@ -989,6 +1060,15 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
             resetGame(nextCfg);
           }}
           onClose={() => setShowConfigModal(false)}
+        />
+      )}
+
+      {matchCardUrl && (
+        <ShareCardModal
+          title="Card da Partida"
+          filename={`eleitochess-${kind}.png`}
+          dataUrl={matchCardUrl}
+          onClose={() => setMatchCardUrl(null)}
         />
       )}
     </div>
