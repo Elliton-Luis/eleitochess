@@ -417,6 +417,308 @@ function estimateMatchElo(acc: number): number {
   return Math.round(450 + Math.pow(acc / 100, 1.55) * 1950);
 }
 
+interface WavePoint {
+  ply: number;
+  x: number;
+  y: number;
+  whitePct: number;
+  item: MoveReviewItem | null;
+}
+
+/**
+ * Monotone cubic Hermite spline (Fritsch-Carlson) so the B&W advantage wave
+ * flows smoothly like rodeo.chess without ever overshooting [0, height].
+ */
+function buildMonotoneWavePaths(
+  pts: WavePoint[],
+  height: number
+): { linePath: string; whiteAreaPath: string } {
+  if (pts.length === 0) return { linePath: '', whiteAreaPath: '' };
+  if (pts.length === 1) {
+    const p = pts[0];
+    const linePath = `M 0 ${p.y.toFixed(2)} L ${p.x.toFixed(2)} ${p.y.toFixed(2)}`;
+    const whiteAreaPath = `${linePath} L ${p.x.toFixed(2)} ${height} L 0 ${height} Z`;
+    return { linePath, whiteAreaPath };
+  }
+
+  const n = pts.length;
+  const dx: number[] = [];
+  const slope: number[] = [];
+  for (let i = 0; i < n - 1; i++) {
+    const d = Math.max(0.001, pts[i + 1].x - pts[i].x);
+    dx.push(d);
+    slope.push((pts[i + 1].y - pts[i].y) / d);
+  }
+
+  const tangents = new Array<number>(n).fill(0);
+  tangents[0] = slope[0] ?? 0;
+  tangents[n - 1] = slope[n - 2] ?? 0;
+  for (let i = 1; i < n - 1; i++) {
+    if (slope[i - 1] * slope[i] <= 0) {
+      tangents[i] = 0;
+    } else {
+      const w1 = dx[i - 1] + 2 * dx[i];
+      const w2 = 2 * dx[i - 1] + dx[i];
+      const denom = w1 / slope[i - 1] + w2 / slope[i];
+      tangents[i] = Number.isFinite(denom) && denom !== 0 ? (w1 + w2) / denom : 0;
+    }
+  }
+
+  let linePath = `M ${pts[0].x.toFixed(2)} ${pts[0].y.toFixed(2)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = pts[i];
+    const p1 = pts[i + 1];
+    const h = dx[i];
+    const t0 = Number.isFinite(tangents[i]) ? tangents[i] : 0;
+    const t1 = Number.isFinite(tangents[i + 1]) ? tangents[i + 1] : 0;
+    const c1x = p0.x + h / 3;
+    const c1y = Math.max(0, Math.min(height, p0.y + (t0 * h) / 3));
+    const c2x = p1.x - h / 3;
+    const c2y = Math.max(0, Math.min(height, p1.y - (t1 * h) / 3));
+    linePath += ` C ${c1x.toFixed(2)} ${c1y.toFixed(2)}, ${c2x.toFixed(2)} ${c2y.toFixed(2)}, ${p1.x.toFixed(2)} ${p1.y.toFixed(2)}`;
+  }
+
+  const last = pts[n - 1];
+  const first = pts[0];
+  const whiteAreaPath = `${linePath} L ${last.x.toFixed(2)} ${height} L ${first.x.toFixed(2)} ${height} Z`;
+  return { linePath, whiteAreaPath };
+}
+
+interface EvalWaveChartProps {
+  items: MoveReviewItem[];
+  activeItem: MoveReviewItem | null;
+  whiteName: string;
+  blackName: string;
+  onSelectPly: (ply: number) => void;
+}
+
+const EvalWaveChart: React.FC<EvalWaveChartProps> = ({
+  items,
+  activeItem,
+  whiteName,
+  blackName,
+  onSelectPly,
+}) => {
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const draggingRef = useRef(false);
+  const W = 360;
+  const H = 112;
+
+  const { points, linePath, whiteAreaPath } = useMemo(() => {
+    const totalSteps = items.length;
+    const startPct =
+      items.length > 0
+        ? scoreToWinPct(items[0].whiteCpBefore, items[0].mateBefore)
+        : 50;
+
+    const toY = (pct: number) => {
+      const clamped = Math.max(2, Math.min(98, pct));
+      return H * (1 - clamped / 100);
+    };
+
+    const pts: WavePoint[] = [
+      {
+        ply: 0,
+        x: 0,
+        y: toY(startPct),
+        whitePct: startPct,
+        item: null,
+      },
+    ];
+
+    items.forEach((it, idx) => {
+      const pct = scoreToWinPct(it.whiteCpAfter, it.mateAfter);
+      const x = totalSteps === 0 ? W : ((idx + 1) / totalSteps) * W;
+      pts.push({
+        ply: it.ply,
+        x,
+        y: toY(pct),
+        whitePct: pct,
+        item: it,
+      });
+    });
+
+    const paths = buildMonotoneWavePaths(pts, H);
+    return { points: pts, ...paths };
+  }, [items]);
+
+  const activePoint = useMemo(() => {
+    if (!activeItem) return points[points.length - 1] ?? null;
+    return points.find((p) => p.ply === activeItem.ply) ?? points[points.length - 1] ?? null;
+  }, [points, activeItem]);
+
+  const pickPlyFromClientX = (clientX: number) => {
+    const el = svgRef.current;
+    if (!el || items.length === 0) return;
+    const rect = el.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    const ply = Math.max(1, Math.min(items.length, Math.round(ratio * items.length)));
+    onSelectPly(ply);
+  };
+
+  const whitePctRounded = Math.round(activePoint?.whitePct ?? 50);
+  const blackPctRounded = 100 - whitePctRounded;
+
+  const leaderLabel = useMemo(() => {
+    if (!activeItem) return '⚖️ Equilibrado';
+    const scoreStr = formatScoreCp(activeItem.whiteCpAfter, activeItem.mateAfter);
+    if (activeItem.mateAfter !== null) {
+      return activeItem.mateAfter > 0
+        ? `⬜ ${whiteName} com Mate (${scoreStr})`
+        : `⬛ ${blackName} com Mate (${scoreStr})`;
+    }
+    if (activeItem.whiteCpAfter >= 80) {
+      return `⬜ ${whiteName} ganhando (${scoreStr})`;
+    }
+    if (activeItem.whiteCpAfter <= -80) {
+      return `⬛ ${blackName} ganhando (${scoreStr})`;
+    }
+    return `⚖️ Equilibrado (${scoreStr})`;
+  }, [activeItem, whiteName, blackName]);
+
+  return (
+    <div className="review-wave-card stack-xs">
+      <div className="review-wave-header">
+        <span className="review-wave-leader">{leaderLabel}</span>
+        <span className="review-wave-pct mono">
+          ⬜ {whitePctRounded}% · ⬛ {blackPctRounded}%
+        </span>
+      </div>
+
+      <div className="review-graph-wrap review-wave-wrap">
+        <span className="review-wave-corner top-left" aria-hidden="true">
+          ⬛ {blackName}
+        </span>
+        <span className="review-wave-corner bottom-left" aria-hidden="true">
+          ⬜ {whiteName}
+        </span>
+        <span className="review-wave-corner bottom-right" aria-hidden="true">
+          {activeItem ? `#${activeItem.ply}/${items.length}` : `${items.length} lances`}
+        </span>
+
+        <svg
+          ref={svgRef}
+          viewBox={`0 0 ${W} ${H}`}
+          className="review-wave-svg"
+          preserveAspectRatio="none"
+          role="img"
+          aria-label="Gráfico de onda de vantagem entre Brancas e Pretas por jogada"
+          onPointerDown={(e) => {
+            draggingRef.current = true;
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {
+              // ignore pointer capture issues on synthetic events
+            }
+            pickPlyFromClientX(e.clientX);
+          }}
+          onPointerMove={(e) => {
+            if (!draggingRef.current) return;
+            pickPlyFromClientX(e.clientX);
+          }}
+          onPointerUp={() => {
+            draggingRef.current = false;
+          }}
+          onPointerCancel={() => {
+            draggingRef.current = false;
+          }}
+        >
+          <defs>
+            <linearGradient id="waveBlackBg" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#1b1d24" />
+              <stop offset="100%" stopColor="#090a0e" />
+            </linearGradient>
+            <linearGradient id="waveWhiteFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#ffffff" />
+              <stop offset="65%" stopColor="#eef2f7" />
+              <stop offset="100%" stopColor="#d8dfe9" />
+            </linearGradient>
+          </defs>
+
+          {/* Black territory background */}
+          <rect x="0" y="0" width={W} height={H} fill="url(#waveBlackBg)" />
+
+          {/* White advantage smooth wave filling from bottom up */}
+          <path d={whiteAreaPath} fill="url(#waveWhiteFill)" />
+
+          {/* Crisp wave crest contour */}
+          <path
+            d={linePath}
+            fill="none"
+            stroke="rgba(148, 163, 184, 0.85)"
+            strokeWidth="1.5"
+            vectorEffect="non-scaling-stroke"
+          />
+
+          {/* 50/50 equilibrium midline (always readable over both white & black!) */}
+          <line
+            x1="0"
+            y1={H / 2}
+            x2={W}
+            y2={H / 2}
+            stroke="rgba(148, 163, 184, 0.55)"
+            strokeWidth="1"
+            strokeDasharray="4 4"
+            vectorEffect="non-scaling-stroke"
+          />
+
+          {/* Active move vertical scrubber line */}
+          {activePoint && (
+            <line
+              x1={activePoint.x}
+              y1="0"
+              x2={activePoint.x}
+              y2={H}
+              stroke="#f59e0b"
+              strokeWidth="1.8"
+              strokeDasharray="3 2"
+              vectorEffect="non-scaling-stroke"
+            />
+          )}
+        </svg>
+
+        {/* Perfectly round move markers positioned in % over the wave */}
+        <div className="review-wave-dots-layer" aria-hidden="true">
+          {points.map((pt) => {
+            if (!pt.item) return null;
+            const it = pt.item;
+            const isSelected = activeItem?.ply === it.ply;
+            const isSpecial =
+              it.tier === 'capivarada' ||
+              it.tier === 'genio' ||
+              it.tier === 'mestre' ||
+              it.tier === 'deslize';
+            if (!isSelected && !isSpecial) return null;
+            const leftPct = (pt.x / W) * 100;
+            const topPct = (pt.y / H) * 100;
+            return (
+              <button
+                key={it.ply}
+                type="button"
+                className={`review-wave-dot ${isSelected ? 'selected' : ''}`}
+                style={{
+                  left: `${leftPct.toFixed(2)}%`,
+                  top: `${topPct.toFixed(2)}%`,
+                  backgroundColor: TIER_META[it.tier].color,
+                }}
+                title={`#${it.ply} ${it.san} — ${TIER_META[it.tier].icon} ${TIER_META[it.tier].label} (${formatScoreCp(it.whiteCpAfter, it.mateAfter)})`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectPly(it.ply);
+                }}
+              />
+            );
+          })}
+        </div>
+      </div>
+
+      <small className="muted-text" style={{ fontSize: '0.72rem' }}>
+        🌊 Onda de vantagem (branco = Brancas · preto = Pretas) — clique ou arraste para viajar pelos lances!
+      </small>
+    </div>
+  );
+};
+
 export const MatchReviewPanel: React.FC<MatchReviewPanelProps> = ({
   startFen,
   moves,
@@ -901,77 +1203,14 @@ export const MatchReviewPanel: React.FC<MatchReviewPanelProps> = ({
             </div>
           </div>
 
-          {/* Interactive Advantage SVG Graph with Active Cursor */}
-          <div className="review-graph-wrap">
-            <svg viewBox="0 0 320 80" className="review-graph-svg" preserveAspectRatio="none">
-              <line
-                x1="0"
-                y1="40"
-                x2="320"
-                y2="40"
-                stroke="rgba(255,255,255,0.22)"
-                strokeDasharray="4 4"
-              />
-              {activeItem && (
-                <line
-                  x1={
-                    items.length === 1
-                      ? 160
-                      : ((activeItem.ply - 1) / (items.length - 1)) * 310 + 5
-                  }
-                  y1="4"
-                  x2={
-                    items.length === 1
-                      ? 160
-                      : ((activeItem.ply - 1) / (items.length - 1)) * 310 + 5
-                  }
-                  y2="76"
-                  stroke="#facc15"
-                  strokeWidth="1.5"
-                  strokeDasharray="3 3"
-                />
-              )}
-              <polyline
-                fill="none"
-                stroke="#81b64c"
-                strokeWidth="2.4"
-                points={items
-                  .map((it, idx) => {
-                    const x = items.length === 1 ? 160 : (idx / (items.length - 1)) * 310 + 5;
-                    const y = 40 - (it.whiteCpAfter / 900) * 34;
-                    return `${x.toFixed(1)},${y.toFixed(1)}`;
-                  })
-                  .join(' ')}
-              />
-              {items.map((it, idx) => {
-                const x = items.length === 1 ? 160 : (idx / (items.length - 1)) * 310 + 5;
-                const y = 40 - (it.whiteCpAfter / 900) * 34;
-                const isSelected = activeItem?.ply === it.ply;
-                const isSpecial =
-                  it.tier === 'capivarada' ||
-                  it.tier === 'genio' ||
-                  it.tier === 'mestre' ||
-                  it.tier === 'deslize';
-                return (
-                  <circle
-                    key={it.ply}
-                    cx={x}
-                    cy={y}
-                    r={isSelected ? 5.6 : isSpecial ? 4 : 2.3}
-                    fill={TIER_META[it.tier].color}
-                    stroke={isSelected ? '#ffffff' : 'none'}
-                    strokeWidth={isSelected ? 1.8 : 0}
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => selectAndJump(it.ply)}
-                  >
-                    <title>
-                      #{it.ply} {it.san} — {TIER_META[it.tier].icon} {TIER_META[it.tier].label}
-                    </title>
-                  </circle>
-                );
-              })}
-            </svg>
-          </div>
+          {/* Interactive Black & White Smooth Advantage Wave Graph (rodeo.chess style) */}
+          <EvalWaveChart
+            items={items}
+            activeItem={activeItem}
+            whiteName={whiteName}
+            blackName={blackName}
+            onSelectPly={selectAndJump}
+          />
 
           {/* Interactive Move-by-Move Coach Card */}
           {activeItem && (
