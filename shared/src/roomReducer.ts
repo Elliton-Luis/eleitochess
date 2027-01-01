@@ -25,6 +25,8 @@ import type {
   TimeControlConfig,
 } from './types.js';
 
+export const MAX_ROOM_CAPACITY = 6; // Máximo 6 pessoas na sala: 2 jogando + 4 assistindo
+export const MAX_SPECTATORS = 4;
 export const MAX_BET_OPEN_PLY = 4; // Apostas abertas até o fim do 2º lance completo (4 plies)
 export const MIN_BET_AMOUNT = 10;
 export const MAX_BET_AMOUNT = 100_000;
@@ -94,6 +96,7 @@ export function toPublicRoomState(state: RoomState, nowMs: number): PublicRoomSt
             name: state.seats.w.name,
             ready: state.seats.w.ready,
             connected: state.seats.w.connected,
+            latencyMs: state.seats.w.latencyMs ?? null,
           }
         : null,
       b: state.seats.b
@@ -102,6 +105,7 @@ export function toPublicRoomState(state: RoomState, nowMs: number): PublicRoomSt
             name: state.seats.b.name,
             ready: state.seats.b.ready,
             connected: state.seats.b.connected,
+            latencyMs: state.seats.b.latencyMs ?? null,
           }
         : null,
     },
@@ -126,15 +130,25 @@ export function getClientSeat(state: RoomState, clientId: string): Color | null 
   return null;
 }
 
+export function countRoomParticipants(state: RoomState): {
+  players: number;
+  spectators: number;
+  total: number;
+} {
+  const players = (state.seats.w ? 1 : 0) + (state.seats.b ? 1 : 0);
+  const spectators = Object.keys(state.spectators).length;
+  return { players, spectators, total: players + spectators };
+}
+
 export function addOrReconnectClient(
   state: RoomState,
   clientId: string,
   name: string,
   tokenHash: string
-): { seat: Color | null } {
+): { ok: boolean; seat: Color | null; error?: string } {
   const cleanName = name.trim().slice(0, 24) || 'Jogador';
 
-  // Reclaim seat if same tokenHash reconnects after F5
+  // Reclaim seat if same tokenHash reconnects after F5 (always allowed even at max capacity)
   for (const color of ['w', 'b'] as const) {
     const seat = state.seats[color];
     if (seat && tokenHash && seat.tokenHash === tokenHash) {
@@ -142,8 +156,31 @@ export function addOrReconnectClient(
       seat.name = cleanName;
       seat.connected = true;
       delete state.spectators[clientId];
-      return { seat: color };
+      return { ok: true, seat: color };
     }
+  }
+
+  // Already present as spectator -> update name smoothly
+  if (state.spectators[clientId]) {
+    state.spectators[clientId].name = cleanName;
+    return { ok: true, seat: null };
+  }
+
+  // Strict capacity limit: max 6 people in the room (2 playing + 4 spectators)
+  const counts = countRoomParticipants(state);
+  if (counts.total >= MAX_ROOM_CAPACITY) {
+    return {
+      ok: false,
+      seat: null,
+      error: `Sala lotada! Máximo de ${MAX_ROOM_CAPACITY} pessoas (2 jogando e ${MAX_SPECTATORS} assistindo).`,
+    };
+  }
+  if (counts.players === 2 && counts.spectators >= MAX_SPECTATORS) {
+    return {
+      ok: false,
+      seat: null,
+      error: `Arquibancada lotada! Máximo de ${MAX_SPECTATORS} espectadores por sala.`,
+    };
   }
 
   // Otherwise enter as spectator (anti-error: never sits automatically!)
@@ -152,7 +189,27 @@ export function addOrReconnectClient(
     name: cleanName,
     cheeringFor: null,
   };
-  return { seat: null };
+  return { ok: true, seat: null };
+}
+
+/**
+ * Updates a seated player's reported one-way latency (ms).
+ * Returns true if the sender is seated and the value changed.
+ */
+export function updateSeatLatency(
+  state: RoomState,
+  clientId: string,
+  latencyMs: number
+): boolean {
+  const seatColor = getClientSeat(state, clientId);
+  if (!seatColor) return false;
+  const seat = state.seats[seatColor];
+  if (!seat) return false;
+  if (!Number.isFinite(latencyMs)) return false;
+  const clamped = Math.max(1, Math.min(9999, Math.round(latencyMs)));
+  if (seat.latencyMs === clamped) return false;
+  seat.latencyMs = clamped;
+  return true;
 }
 
 export function disconnectClient(state: RoomState, clientId: string): void {
@@ -162,6 +219,7 @@ export function disconnectClient(state: RoomState, clientId: string): void {
     if (state.status === 'playing') {
       // Keep seat reserved during an active game so they can reconnect
       seat.connected = false;
+      seat.latencyMs = null;
     } else {
       // Free the chair in lobby/finished
       state.seats[seatColor] = null;

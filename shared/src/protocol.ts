@@ -14,7 +14,7 @@ import type {
 
 export type ClientMessage =
   | { type: 'join'; roomId: string; name: string; playerToken?: string; password?: string }
-  | { type: 'ping'; ts: number }
+  | { type: 'ping'; ts: number; latencyMs?: number }
   | { type: 'sit'; color: Color }
   | { type: 'stand' }
   | { type: 'ready'; ready: boolean }
@@ -86,6 +86,12 @@ export type ServerMessage =
       type: 'pong';
       ts: number;
       serverNow: number;
+    }
+  | {
+      /** Lightweight opponent connection-quality ping broadcast (~45 bytes) */
+      type: 'seat-ping';
+      whiteMs: number | null;
+      blackMs: number | null;
     }
   | {
       type: 'emote';

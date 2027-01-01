@@ -23,6 +23,7 @@ import {
   standFromChair,
   toPublicRoomState,
   updateRoomConfig,
+  updateSeatLatency,
   verifyRoomAccess,
   type ClientMessage,
   type EmoteEvent,
@@ -172,7 +173,21 @@ export class RoomManager {
     }
 
     if (msg.type === 'ping') {
-      this.send(ws, { type: 'pong', ts: Number(msg.ts) || Date.now(), serverNow: Date.now() });
+      const now = Date.now();
+      this.send(ws, { type: 'pong', ts: Number(msg.ts) || now, serverNow: now });
+      if (typeof msg.latencyMs === 'number' && Number.isFinite(msg.latencyMs)) {
+        const meta = this.socketMeta.get(ws);
+        if (meta) {
+          const room = this.rooms.get(meta.roomId);
+          if (room && updateSeatLatency(room.state, meta.clientId, msg.latencyMs)) {
+            this.broadcast(room, {
+              type: 'seat-ping',
+              whiteMs: room.state.seats.w?.latencyMs ?? null,
+              blackMs: room.state.seats.b?.latencyMs ?? null,
+            });
+          }
+        }
+      }
       return;
     }
 
@@ -478,7 +493,15 @@ export class RoomManager {
 
     const clientId = crypto.randomUUID();
     const cleanName = String(msg.name ?? '').trim().slice(0, 24) || 'Jogador';
-    const { seat } = addOrReconnectClient(room.state, clientId, cleanName, tokenHash);
+    const joinRes = addOrReconnectClient(room.state, clientId, cleanName, tokenHash);
+    if (!joinRes.ok) {
+      this.send(ws, {
+        type: 'error',
+        message: joinRes.error ?? 'Sala lotada (máximo 6 pessoas: 2 jogando e 4 assistindo).',
+      });
+      return;
+    }
+    const { seat } = joinRes;
 
     room.clients.set(clientId, {
       ws,

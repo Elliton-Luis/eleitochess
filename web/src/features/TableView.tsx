@@ -16,6 +16,8 @@ import {
   handleMarkerClick,
   lockPendingArrow,
   MAX_PREMOVES,
+  MAX_ROOM_CAPACITY,
+  MAX_SPECTATORS,
   toggleArrowLockById,
   togglePlayerFlip,
   truncateArrowsFromId,
@@ -473,6 +475,16 @@ export const TableView: React.FC<TableViewProps> = ({
     }
   };
 
+  const handleCopyLink = async () => {
+    const url = `${window.location.origin}/m/${roomId}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('🔗 Link da sala copiado!');
+    } catch {
+      showToast(url);
+    }
+  };
+
   const toggleSfx = () => {
     const next = !sfxMuted;
     setSfxMutedState(next);
@@ -645,6 +657,23 @@ export const TableView: React.FC<TableViewProps> = ({
     );
   }
 
+  if (room.roomFullError) {
+    return (
+      <div className="loading-screen">
+        <div className="panel-card stack-md text-center name-gate-card">
+          <EleitoLogo size={42} subtitle={`Mesa #${formatRoomCodeDisplay(roomId)}`} />
+          <h2 style={{ margin: 0 }}>🚫 Sala Lotada</h2>
+          <p className="muted-text text-sm" style={{ margin: 0 }}>
+            {room.roomFullError}
+          </p>
+          <button type="button" className="btn btn-primary btn-lg" onClick={onGoHome}>
+            Voltar ao início
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!roomState || !boardFen) {
     return (
       <div className="loading-screen">
@@ -714,7 +743,30 @@ export const TableView: React.FC<TableViewProps> = ({
                   {seat.name}
                   {isMine ? ' · Você' : ''}
                 </strong>
-                {!seat.connected && <span className="tag-offline">4G...</span>}
+                {(() => {
+                  if (!seat.connected) {
+                    return (
+                      <span className="conn-pill conn-offline" title="Desconectado / reconectando no 4G">
+                        🔴 Offline
+                      </span>
+                    );
+                  }
+                  const lat = seat.latencyMs ?? (isMine ? room.latencyMs : null);
+                  if (lat === null || lat === undefined) {
+                    return (
+                      <span className="conn-pill conn-good" title="Conectado">
+                        ● Online
+                      </span>
+                    );
+                  }
+                  const cls = lat <= 90 ? 'conn-good' : lat <= 220 ? 'conn-med' : 'conn-slow';
+                  const quality = lat <= 90 ? 'Conexão ótima' : lat <= 220 ? 'Conexão média' : 'Conexão lenta';
+                  return (
+                    <span className={`conn-pill ${cls}`} title={`${quality} (${lat}ms)`}>
+                      ● {lat}ms
+                    </span>
+                  );
+                })()}
               </div>
               {roomState.status === 'lobby' ? (
                 <small className="muted-text">
@@ -769,6 +821,11 @@ export const TableView: React.FC<TableViewProps> = ({
       </div>
     );
   };
+
+  const totalInRoom =
+    (roomState.seats.w ? 1 : 0) + (roomState.seats.b ? 1 : 0) + roomState.spectators.length;
+  const isStrictSpectator =
+    !mySeat && (roomState.status === 'playing' || Boolean(roomState.seats.w && roomState.seats.b));
 
   const renderLayerContent = (active: LayerTab) => {
     if (active === 'emotes') {
@@ -889,22 +946,34 @@ export const TableView: React.FC<TableViewProps> = ({
           <>
             <div className="panel-header">
               <h3>🪑 Preparação</h3>
-              {canEditConfig && (
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-xs"
-                  onClick={() => setShowConfigModal(true)}
-                >
-                  ⚙️ Modo & Tempo
-                </button>
-              )}
+              <div className="row-wrap gap-xs align-center">
+                <span className="capacity-pill" title="Máximo 6 pessoas: 2 jogando e 4 assistindo">
+                  👥 {totalInRoom}/{MAX_ROOM_CAPACITY}
+                </span>
+                {canEditConfig && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-xs"
+                    onClick={() => setShowConfigModal(true)}
+                  >
+                    ⚙️ Modo & Tempo
+                  </button>
+                )}
+              </div>
             </div>
 
-            <p className="muted-text text-sm" style={{ margin: 0 }}>
-              {!roomState.seats.w || !roomState.seats.b
-                ? 'Sente em uma cadeira livre. A partida só inicia quando ambos estiverem prontos.'
-                : 'Ambos sentados! Clique em Pronto para iniciar.'}
-            </p>
+            {isStrictSpectator ? (
+              <div className="spectator-only-banner">
+                👀 <strong>Modo Espectador</strong> — As 2 cadeiras estão ocupadas. Você pode
+                assistir e reagir com memes e torcida (até {MAX_SPECTATORS} espectadores).
+              </div>
+            ) : (
+              <p className="muted-text text-sm" style={{ margin: 0 }}>
+                {!roomState.seats.w || !roomState.seats.b
+                  ? 'Sente em uma cadeira livre. A partida só inicia quando ambos estiverem prontos.'
+                  : 'Ambos sentados! Clique em Pronto para iniciar.'}
+              </p>
+            )}
 
             {mySeat && mySeatObj && (
               <button
@@ -939,15 +1008,30 @@ export const TableView: React.FC<TableViewProps> = ({
               </div>
             )}
 
-            {(!roomState.seats.w || !roomState.seats.b) && (
+            <div className="row-wrap gap-xs">
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setShowInviteModal(true)}
+                className="btn btn-secondary btn-xs flex-1"
+                onClick={handleCopyLink}
               >
-                📲 Mostrar QR Code & Código #{displayCode}
+                🔗 Copiar Link
               </button>
-            )}
+              <button
+                type="button"
+                className="btn btn-secondary btn-xs flex-1"
+                onClick={handleCopyCode}
+              >
+                🔑 #{displayCode}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-xs"
+                onClick={() => setShowInviteModal(true)}
+                title="Abrir QR Code"
+              >
+                📲 QR
+              </button>
+            </div>
           </>
         )}
 
@@ -956,9 +1040,16 @@ export const TableView: React.FC<TableViewProps> = ({
             <div className="panel-header">
               <h3>{roomState.turn === 'w' ? '⬜ Vez das Brancas' : '⬛ Vez das Pretas'}</h3>
               <span className="badge-subtle">
-                Lance {Math.floor(roomState.moves.length / 2) + 1}
+                Lance {Math.floor(roomState.moves.length / 2) + 1} · 👥 {totalInRoom}/{MAX_ROOM_CAPACITY}
               </span>
             </div>
+
+            {!mySeat && (
+              <div className="spectator-only-banner">
+                👀 <strong>Você está assistindo como espectador</strong> — reaja com memes ou torça
+                na aba <strong>Torcida</strong>!
+              </div>
+            )}
 
             {mySeat && (
               <div className="row-wrap gap-xs">
@@ -1260,6 +1351,14 @@ export const TableView: React.FC<TableViewProps> = ({
         )}
 
         <div className="topbar-actions" style={{ position: 'relative' }}>
+          <button
+            type="button"
+            className="btn btn-secondary btn-xs"
+            onClick={handleCopyLink}
+            title="Copiar link direto da sala"
+          >
+            🔗 <span className="hide-xs">Link</span>
+          </button>
           <button
             type="button"
             className="btn btn-secondary btn-xs"
@@ -1576,7 +1675,7 @@ export const TableView: React.FC<TableViewProps> = ({
               onClick={() => setMobileSheet((s) => (s === 'crowd' ? null : 'crowd'))}
             >
               <span>📣</span>
-              <small>Torcida ({roomState.spectators.length})</small>
+              <small>Torcida ({roomState.spectators.length}/{MAX_SPECTATORS})</small>
             </button>
             <button
               type="button"
@@ -1614,7 +1713,7 @@ export const TableView: React.FC<TableViewProps> = ({
               className={desktopTab === 'crowd' ? 'active' : ''}
               onClick={() => setDesktopTab('crowd')}
             >
-              📣 ({roomState.spectators.length})
+              📣 ({roomState.spectators.length}/{MAX_SPECTATORS})
             </button>
             <button
               type="button"

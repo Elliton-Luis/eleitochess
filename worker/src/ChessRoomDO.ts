@@ -20,6 +20,7 @@ import {
   standFromChair,
   toPublicRoomState,
   updateRoomConfig,
+  updateSeatLatency,
   verifyRoomAccess,
   type ClientMessage,
   type EmoteEvent,
@@ -207,11 +208,6 @@ export class ChessRoomDO extends DurableObject<Env> {
       return;
     }
 
-    if (msg.type === 'ping') {
-      this.send(ws, { type: 'pong', ts: Number(msg.ts) || Date.now(), serverNow: Date.now() });
-      return;
-    }
-
     const attachment = (ws.deserializeAttachment() as SocketAttachment | null) ?? {
       clientId: crypto.randomUUID(),
       name: 'Jogador',
@@ -223,6 +219,21 @@ export class ChessRoomDO extends DurableObject<Env> {
     };
 
     const now = Date.now();
+
+    if (msg.type === 'ping') {
+      this.send(ws, { type: 'pong', ts: Number(msg.ts) || now, serverNow: now });
+      if (attachment.joined && typeof msg.latencyMs === 'number' && Number.isFinite(msg.latencyMs)) {
+        const state = await this.loadState();
+        if (state && updateSeatLatency(state, attachment.clientId, msg.latencyMs)) {
+          this.broadcast({
+            type: 'seat-ping',
+            whiteMs: state.seats.w?.latencyMs ?? null,
+            blackMs: state.seats.b?.latencyMs ?? null,
+          });
+        }
+      }
+      return;
+    }
 
     if (msg.type === 'join') {
       const cleanCode = normalizeRoomCode(msg.roomId || '');
@@ -276,7 +287,15 @@ export class ChessRoomDO extends DurableObject<Env> {
       }
 
       const cleanName = String(msg.name ?? '').trim().slice(0, 24) || 'Jogador';
-      const { seat } = addOrReconnectClient(state, attachment.clientId, cleanName, tokenHash);
+      const joinRes = addOrReconnectClient(state, attachment.clientId, cleanName, tokenHash);
+      if (!joinRes.ok) {
+        this.send(ws, {
+          type: 'error',
+          message: joinRes.error ?? 'Sala lotada (máximo 6 pessoas: 2 jogando e 4 assistindo).',
+        });
+        return;
+      }
+      const { seat } = joinRes;
       attachment.name = cleanName;
       attachment.tokenHash = tokenHash;
       attachment.joined = true;

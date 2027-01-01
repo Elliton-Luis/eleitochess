@@ -5,6 +5,7 @@ import {
   checkClockTimeout,
   createRoomState,
   disconnectClient,
+  MAX_ROOM_CAPACITY,
   offerOrAcceptDraw,
   placeSpectatorBet,
   requestRematch,
@@ -15,6 +16,7 @@ import {
   standFromChair,
   toPublicRoomState,
   updateRoomConfig,
+  updateSeatLatency,
 } from '../src/index.js';
 
 describe('roomReducer', () => {
@@ -226,5 +228,48 @@ describe('roomReducer', () => {
     expect(state.lastSettlements).toEqual([
       { clientId: 's1', side: 'w', staked: 200, payout: 300, net: 100 },
     ]);
+  });
+
+  it('enforces max 6 people per room (2 playing + 4 spectators), allows seat reconnect, and tracks seat latency', () => {
+    const state = createRoomState('mesa-6', 'Mesa Cheia', 1000);
+    expect(MAX_ROOM_CAPACITY).toBe(6);
+
+    // 2 players sit and start
+    expect(addOrReconnectClient(state, 'p1', 'P1', 'hp1').ok).toBe(true);
+    expect(addOrReconnectClient(state, 'p2', 'P2', 'hp2').ok).toBe(true);
+    sitOnChair(state, 'p1', 'P1', 'hp1', 'w');
+    sitOnChair(state, 'p2', 'P2', 'hp2', 'b');
+    setSeatReady(state, 'p1', true, 1500);
+    setSeatReady(state, 'p2', true, 1500);
+
+    // 4 spectators join smoothly (total = 6)
+    for (let i = 1; i <= 4; i++) {
+      const r = addOrReconnectClient(state, `s${i}`, `Spec${i}`, `hs${i}`);
+      expect(r.ok).toBe(true);
+      expect(r.seat).toBeNull();
+    }
+
+    // 7th person is rejected because room is full (2 playing + 4 spectators = 6)
+    const seventh = addOrReconnectClient(state, 's5', 'Extra', 'hs5');
+    expect(seventh.ok).toBe(false);
+    expect(seventh.error).toContain('lotada');
+
+    // Latecomer spectator cannot sit during active game
+    expect(sitOnChair(state, 's1', 'Spec1', 'hs1', 'w').ok).toBe(false);
+
+    // Seated player disconnects on 4G and reconnects even when room is at 6/6!
+    disconnectClient(state, 'p1');
+    expect(state.seats.w?.connected).toBe(false);
+    const recon = addOrReconnectClient(state, 'p1-re', 'P1', 'hp1');
+    expect(recon.ok).toBe(true);
+    expect(recon.seat).toBe('w');
+
+    // Update latency for seated players
+    expect(updateSeatLatency(state, 'p1-re', 48)).toBe(true);
+    expect(updateSeatLatency(state, 'p2', 185)).toBe(true);
+    expect(updateSeatLatency(state, 's1', 30)).toBe(false); // spectators ignored
+    const pub = toPublicRoomState(state, 2000);
+    expect(pub.seats.w?.latencyMs).toBe(48);
+    expect(pub.seats.b?.latencyMs).toBe(185);
   });
 });

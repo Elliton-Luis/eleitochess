@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   MAX_BET_OPEN_PLY,
+  MAX_SPECTATORS,
   MIN_BET_AMOUNT,
   type Color,
   type PublicRoomState,
@@ -91,7 +92,7 @@ export const SpectatorPanel: React.FC<SpectatorPanelProps> = ({
   return (
     <div className="panel-card stack-sm">
       <div className="panel-header">
-        <h3>📣 Arquibancada & Torcida ({roomState.spectators.length})</h3>
+        <h3>📣 Arquibancada & Torcida ({roomState.spectators.length}/{MAX_SPECTATORS})</h3>
         {!mySeat && <span className="coin-badge">🪙 {walletCoins}</span>}
       </div>
 

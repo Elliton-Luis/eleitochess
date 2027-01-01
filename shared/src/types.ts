@@ -63,6 +63,8 @@ export interface SeatRecord {
   tokenHash: string;
   ready: boolean;
   connected: boolean;
+  /** Last reported one-way latency in ms for opponent connection indicator */
+  latencyMs?: number | null;
 }
 
 export interface PublicSeat {
@@ -70,6 +72,7 @@ export interface PublicSeat {
   name: string;
   ready: boolean;
   connected: boolean;
+  latencyMs?: number | null;
 }
 
 export interface SpectatorRecord {

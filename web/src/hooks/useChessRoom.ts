@@ -41,6 +41,7 @@ export interface UseChessRoomResult {
   displayLastMove: { from: string; to: string } | null;
   clockOffsetMs: number;
   lastError: string | null;
+  roomFullError: string | null;
   clearError: () => void;
   authPrompt: AuthPromptState | null;
   submitPassword: (password: string) => void;
@@ -95,6 +96,7 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
   } | null>(null);
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
   const [lastError, setLastError] = useState<string | null>(null);
+  const [roomFullError, setRoomFullError] = useState<string | null>(null);
   const [authPrompt, setAuthPrompt] = useState<AuthPromptState | null>(null);
   const [floatingEmotes, setFloatingEmotes] = useState<EmoteEvent[]>([]);
   const [peerH2h, setPeerH2h] = useState<PeerH2hInfo | null>(null);
@@ -105,6 +107,7 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
   const passwordRef = useRef<string | undefined>(getSessionPass(roomId));
   const roomStateRef = useRef<PublicRoomState | null>(null);
   roomStateRef.current = roomState;
+  const latencyRef = useRef<number | null>(null);
 
   const mySeat: Color | null =
     roomState && clientId
@@ -140,12 +143,14 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
     if (!roomId) return;
     passwordRef.current = getSessionPass(roomId);
     setAuthPrompt(null);
+    setRoomFullError(null);
     setOptimistic(null);
 
     let disposed = false;
     let attempt = 0;
     let retryTimer: number | null = null;
     let pingTimer: number | null = null;
+    let initialLatencySynced = false;
 
     const connect = () => {
       if (disposed) return;
@@ -159,11 +164,18 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
           return;
         }
         attempt = 0;
+        initialLatencySynced = false;
         setConnected(true);
         setReconnecting(false);
         sendJoin(ws);
-        ws.send(JSON.stringify({ type: 'ping', ts: Date.now() }));
-        // 4G/Wi-Fi switch watchdog: detect half-open mobile sockets within ~10s and force clean reconnect
+        ws.send(
+          JSON.stringify({
+            type: 'ping',
+            ts: Date.now(),
+            latencyMs: latencyRef.current ?? undefined,
+          })
+        );
+        // 4G/Wi-Fi switch watchdog + periodic seat latency reporting every 6s
         pingTimer = window.setInterval(() => {
           if (ws.readyState !== WebSocket.OPEN) return;
           if (awaitingPong) {
@@ -171,8 +183,14 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
             return;
           }
           awaitingPong = true;
-          ws.send(JSON.stringify({ type: 'ping', ts: Date.now() }));
-        }, 10_000);
+          ws.send(
+            JSON.stringify({
+              type: 'ping',
+              ts: Date.now(),
+              latencyMs: latencyRef.current ?? undefined,
+            })
+          );
+        }, 6_000);
       };
 
       ws.onmessage = (event) => {
@@ -243,10 +261,40 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
           case 'pong': {
             awaitingPong = false;
             const rtt = Math.max(1, Date.now() - msg.ts);
-            setLatencyMs(Math.round(rtt / 2));
+            const oneWay = Math.round(rtt / 2);
+            latencyRef.current = oneWay;
+            setLatencyMs(oneWay);
             setClockOffsetMs(msg.serverNow - Date.now());
+            // Immediately share our first measured ping with opponent (~350ms after join)
+            if (!initialLatencySynced && ws.readyState === WebSocket.OPEN) {
+              initialLatencySynced = true;
+              window.setTimeout(() => {
+                if (!disposed && ws.readyState === WebSocket.OPEN) {
+                  ws.send(
+                    JSON.stringify({
+                      type: 'ping',
+                      ts: Date.now(),
+                      latencyMs: latencyRef.current ?? oneWay,
+                    })
+                  );
+                }
+              }, 350);
+            }
             break;
           }
+
+          case 'seat-ping':
+            setRoomState((prev) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                seats: {
+                  w: prev.seats.w ? { ...prev.seats.w, latencyMs: msg.whiteMs } : null,
+                  b: prev.seats.b ? { ...prev.seats.b, latencyMs: msg.blackMs } : null,
+                },
+              };
+            });
+            break;
 
           case 'emote':
             if (!isEmotesMuted()) {
@@ -271,6 +319,12 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
 
           case 'error':
             setOptimistic(null); // Roll back optimistic preview if server rejected
+            if (!roomStateRef.current && /lotada/i.test(msg.message)) {
+              setRoomFullError(msg.message);
+              disposed = true;
+              ws.close();
+              break;
+            }
             setLastError(msg.message);
             window.setTimeout(() => {
               setLastError((cur) => (cur === msg.message ? null : cur));
@@ -406,6 +460,7 @@ export function useChessRoom(roomId: string, playerName: string): UseChessRoomRe
     displayLastMove,
     clockOffsetMs,
     lastError,
+    roomFullError,
     clearError,
     authPrompt,
     submitPassword,

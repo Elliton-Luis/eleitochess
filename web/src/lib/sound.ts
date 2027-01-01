@@ -148,6 +148,85 @@ export function preloadActiveSoundPack(): void {
   }
 }
 
+/**
+ * Short (~0.82s), punchy, majestic royal brass & golden chime victory fanfare.
+ * Synthesized via Web Audio API with warm filtered brass harmonics + bell shimmer.
+ */
+function playMajesticVictoryFanfare(volumeMultiplier = 1): void {
+  const ctx = getCtx();
+  if (!ctx) return;
+  const vol = loadSoundSettings().volume * volumeMultiplier;
+  if (vol <= 0) return;
+
+  const now = ctx.currentTime;
+  const master = ctx.createGain();
+  master.gain.setValueAtTime(Math.min(1.1, vol * 0.88), now);
+  master.connect(ctx.destination);
+
+  // Warm brass low-pass filter so harmonics feel regal, never harsh
+  const brassFilter = ctx.createBiquadFilter();
+  brassFilter.type = 'lowpass';
+  brassFilter.frequency.setValueAtTime(2600, now);
+  brassFilter.frequency.exponentialRampToValueAtTime(1150, now + 0.82);
+  brassFilter.Q.value = 1.2;
+  brassFilter.connect(master);
+
+  const playBrass = (
+    freq: number,
+    startOffset: number,
+    duration: number,
+    peak: number,
+    detuneCents = 0
+  ) => {
+    const t0 = now + startOffset;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(freq, t0);
+    if (detuneCents) osc.detune.setValueAtTime(detuneCents, t0);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(peak, t0 + 0.018);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+    osc.connect(g);
+    g.connect(brassFilter);
+    osc.start(t0);
+    osc.stop(t0 + duration + 0.03);
+  };
+
+  const playChime = (freq: number, startOffset: number, duration: number, peak: number) => {
+    const t0 = now + startOffset;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, t0);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(peak, t0 + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+    osc.connect(g);
+    g.connect(master);
+    osc.start(t0);
+    osc.stop(t0 + duration + 0.03);
+  };
+
+  // Beat 1 (0.00s): Short noble pickup G4 + C5
+  playBrass(392.0, 0.0, 0.13, 0.16, -4);
+  playBrass(523.25, 0.0, 0.13, 0.15, 4);
+
+  // Beat 2 (0.11s): Rising royal third E5 + G4
+  playBrass(659.25, 0.11, 0.13, 0.18, -3);
+  playChime(659.25, 0.11, 0.15, 0.14);
+
+  // Beat 3 (0.22s): Grand majestic C-major coronation chord (C3 + G3 + C4 + G4 + C5 + E5 + G5 + C6 shimmer)
+  playBrass(130.81, 0.22, 0.62, 0.22, 0); // Deep regal bass C3
+  playBrass(261.63, 0.22, 0.6, 0.18, -5);
+  playBrass(392.0, 0.22, 0.58, 0.16, 4);
+  playBrass(523.25, 0.22, 0.58, 0.19, -4);
+  playBrass(659.25, 0.22, 0.56, 0.17, 5);
+  playBrass(783.99, 0.22, 0.55, 0.14, 0);
+  playChime(1046.5, 0.22, 0.62, 0.18); // Golden bell C6 shimmer
+  playChime(1567.98, 0.24, 0.5, 0.07); // Subtle G6 sparkle
+}
+
 export function playChessSfx(
   kind:
     | 'move'
@@ -184,8 +263,10 @@ export function playChessSfx(
       playSample(`${base}/GenericNotify.mp3`, 1.0);
       break;
     case 'victory':
+      playMajesticVictoryFanfare(1.0);
+      break;
     case 'end':
-      playSample(`${base}/Victory.mp3`, 1.05);
+      playSample(`${base}/GenericNotify.mp3`, 0.95);
       break;
     case 'defeat':
       playSample(`${base}/Defeat.mp3`, 1.05);
@@ -244,7 +325,7 @@ export function playEmoteSound(kind: EmoteEvent['soundKind']): void {
       playEmoteTone(260, 0.2, 'sawtooth', 0.12, 0, 880);
       break;
     case 'crown':
-      playSample('/sounds/sfx/Victory.mp3', 0.65);
+      playMajesticVictoryFanfare(0.62);
       break;
     case 'cry':
       playEmoteTone(520, 0.14, 'sine', 0.14, 0, 400);
