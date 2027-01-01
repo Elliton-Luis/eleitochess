@@ -121,6 +121,7 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
   const [annotationColor, setAnnotationColor] = useState<AnnotationColor>('red');
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [hideMoves, setHideMoves] = useState(false);
   const [sfxMuted, setSfxMutedState] = useState(() => isSfxMuted());
 
   // Post-game Stockfish review directly on board
@@ -577,17 +578,6 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
 
       <main className="arena-layout-clean">
         <section className="board-column">
-          {/* Bot Coach Explanation Speech Bubble */}
-          {kind === 'vs-bot' && showBotCoach && lastBotExplanation && (
-            <div className="bot-coach-bubble">
-              <span className="bot-coach-icon">🧠</span>
-              <div>
-                <small className="muted-text">Por que o Bot jogou isso:</small>
-                <div className="bot-coach-text">{lastBotExplanation}</div>
-              </div>
-            </div>
-          )}
-
           {sandbox.isActive && (
             <SandboxBanner
               sandboxMoves={sandbox.sandboxMoves}
@@ -898,43 +888,68 @@ export const LocalGameView: React.FC<LocalGameViewProps> = ({
             <div className="panel-card stack-xs">
               <div className="moves-scrubber-bar">
                 <span className="muted-text text-sm">Lances ({moves.length})</span>
-                <div className="row-wrap gap-xs">
-                  <button type="button" className="btn btn-ghost btn-xs" onClick={() => setReviewPly(0)}>
-                    ⏮
-                  </button>
+                <div className="row-wrap gap-xs align-center">
+                  {!hideMoves && (
+                    <>
+                      <button type="button" className="btn btn-ghost btn-xs" onClick={() => setReviewPly(0)}>
+                        ⏮
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        onClick={() => setReviewPly((c) => Math.max(0, (c ?? moves.length) - 1))}
+                      >
+                        ◀
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        onClick={() =>
+                          setReviewPly((c) => (c === null ? null : c + 1 >= moves.length ? null : c + 1))
+                        }
+                      >
+                        ▶
+                      </button>
+                      <button type="button" className="btn btn-ghost btn-xs" onClick={() => setReviewPly(null)}>
+                        ⏭
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
-                    className="btn btn-ghost btn-xs"
-                    onClick={() => setReviewPly((c) => Math.max(0, (c ?? moves.length) - 1))}
+                    className="btn btn-secondary btn-xs"
+                    onClick={() => setHideMoves((v) => !v)}
+                    title={hideMoves ? 'Mostrar lista de lances' : 'Esconder lista de lances'}
                   >
-                    ◀
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-xs"
-                    onClick={() =>
-                      setReviewPly((c) => (c === null ? null : c + 1 >= moves.length ? null : c + 1))
-                    }
-                  >
-                    ▶
-                  </button>
-                  <button type="button" className="btn btn-ghost btn-xs" onClick={() => setReviewPly(null)}>
-                    ⏭
+                    {hideMoves ? '👁️ Mostrar' : '🙈 Esconder'}
                   </button>
                 </div>
               </div>
-              <div className="replay-moves-strip">
-                {moves.map((m, i) => (
-                  <button
-                    key={m.ply}
-                    type="button"
-                    className={`move-chip ${(reviewPly ?? moves.length) === i + 1 ? 'active' : ''}`}
-                    onClick={() => setReviewPly(i + 1 === moves.length ? null : i + 1)}
-                  >
-                    {i % 2 === 0 ? `${Math.floor(i / 2) + 1}. ` : ''}
-                    {m.san}
-                  </button>
-                ))}
+              {!hideMoves && (
+                <div className="replay-moves-strip">
+                  {moves.map((m, i) => (
+                    <button
+                      key={m.ply}
+                      type="button"
+                      className={`move-chip ${(reviewPly ?? moves.length) === i + 1 ? 'active' : ''}`}
+                      onClick={() => setReviewPly(i + 1 === moves.length ? null : i + 1)}
+                    >
+                      {i % 2 === 0 ? `${Math.floor(i / 2) + 1}. ` : ''}
+                      {m.san}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Bot Coach Explanation placed below moves so the board never shifts */}
+          {kind === 'vs-bot' && showBotCoach && lastBotExplanation && (
+            <div className="bot-coach-bubble">
+              <span className="bot-coach-icon">🧠</span>
+              <div>
+                <small className="muted-text">Por que o Bot jogou isso:</small>
+                <div className="bot-coach-text">{lastBotExplanation}</div>
               </div>
             </div>
           )}

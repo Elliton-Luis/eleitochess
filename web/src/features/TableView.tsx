@@ -134,6 +134,7 @@ export const TableView: React.FC<TableViewProps> = ({
   const [passwordInput, setPasswordInput] = useState('');
   const [toast, setToast] = useState<string | null>(null);
   const [showConfigModal, setShowConfigModal] = useState(false);
+  const [hideMoves, setHideMoves] = useState(false);
   const [swapRematch, setSwapRematch] = useState(true);
   const [confirmResign, setConfirmResign] = useState(false);
   const [sfxMuted, setSfxMutedState] = useState(() => isSfxMuted());
@@ -1099,78 +1100,92 @@ export const TableView: React.FC<TableViewProps> = ({
           <div className="stack-xs">
             <div className="moves-scrubber-bar">
               <span className="muted-text text-sm">Lances ({roomState.moves.length})</span>
-              <div className="row-wrap gap-xs">
-                <button type="button" className="btn btn-ghost btn-xs" onClick={() => setReviewPly(0)}>
-                  ⏮
-                </button>
+              <div className="row-wrap gap-xs align-center">
+                {!hideMoves && (
+                  <>
+                    <button type="button" className="btn btn-ghost btn-xs" onClick={() => setReviewPly(0)}>
+                      ⏮
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-xs"
+                      onClick={() =>
+                        setReviewPly((cur) => Math.max(0, (cur ?? roomState.moves.length) - 1))
+                      }
+                    >
+                      ◀
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-xs"
+                      onClick={() =>
+                        setReviewPly((cur) => {
+                          if (cur === null) return null;
+                          const next = cur + 1;
+                          return next >= roomState.moves.length ? null : next;
+                        })
+                      }
+                    >
+                      ▶
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-xs"
+                      onClick={() => setReviewPly(null)}
+                    >
+                      ⏭
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
-                  className="btn btn-ghost btn-xs"
-                  onClick={() =>
-                    setReviewPly((cur) => Math.max(0, (cur ?? roomState.moves.length) - 1))
-                  }
+                  className="btn btn-secondary btn-xs"
+                  onClick={() => setHideMoves((v) => !v)}
+                  title={hideMoves ? 'Mostrar lista de lances' : 'Esconder lista de lances'}
                 >
-                  ◀
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-xs"
-                  onClick={() =>
-                    setReviewPly((cur) => {
-                      if (cur === null) return null;
-                      const next = cur + 1;
-                      return next >= roomState.moves.length ? null : next;
-                    })
-                  }
-                >
-                  ▶
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-xs"
-                  onClick={() => setReviewPly(null)}
-                >
-                  ⏭
+                  {hideMoves ? '👁️ Mostrar' : '🙈 Esconder'}
                 </button>
               </div>
             </div>
-            <div className="moves-list">
-              {movePairs.map((pair) => (
-                <div key={pair.num} className="move-row">
-                  <span className="move-num">{pair.num}.</span>
-                  {pair.w ? (
-                    <button
-                      type="button"
-                      className={`move-san-btn ${
-                        (reviewPly ?? roomState.moves.length) === pair.w.ply ? 'active' : ''
-                      }`}
-                      onClick={() =>
-                        setReviewPly(pair.w!.ply === roomState.moves.length ? null : pair.w!.ply)
-                      }
-                    >
-                      {pair.w.san}
-                    </button>
-                  ) : (
-                    <span />
-                  )}
-                  {pair.b ? (
-                    <button
-                      type="button"
-                      className={`move-san-btn ${
-                        (reviewPly ?? roomState.moves.length) === pair.b.ply ? 'active' : ''
-                      }`}
-                      onClick={() =>
-                        setReviewPly(pair.b!.ply === roomState.moves.length ? null : pair.b!.ply)
-                      }
-                    >
-                      {pair.b.san}
-                    </button>
-                  ) : (
-                    <span />
-                  )}
-                </div>
-              ))}
-            </div>
+            {!hideMoves && (
+              <div className="moves-list">
+                {movePairs.map((pair) => (
+                  <div key={pair.num} className="move-row">
+                    <span className="move-num">{pair.num}.</span>
+                    {pair.w ? (
+                      <button
+                        type="button"
+                        className={`move-san-btn ${
+                          (reviewPly ?? roomState.moves.length) === pair.w.ply ? 'active' : ''
+                        }`}
+                        onClick={() =>
+                          setReviewPly(pair.w!.ply === roomState.moves.length ? null : pair.w!.ply)
+                        }
+                      >
+                        {pair.w.san}
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+                    {pair.b ? (
+                      <button
+                        type="button"
+                        className={`move-san-btn ${
+                          (reviewPly ?? roomState.moves.length) === pair.b.ply ? 'active' : ''
+                        }`}
+                        onClick={() =>
+                          setReviewPly(pair.b!.ply === roomState.moves.length ? null : pair.b!.ply)
+                        }
+                      >
+                        {pair.b.san}
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
